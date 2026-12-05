@@ -56,6 +56,15 @@ export function Rail() {
             </ul>
           </div>
           <div>
+            <h4 className="mb-1 text-[12px] font-semibold text-ink-300">What ATS needs</h4>
+            <p>
+              Four sections do the filing: <b className="text-ink-300">Professional Summary, Experience,
+              Education and Skills</b>. They are listed at the top of Content as an always-on checklist, so if you
+              remove one it stays visible as "missing" with an Add button. Deleting them asks first and offers Hide
+              instead — hiding keeps the section out of the PDF but leaves it here. Empty sections never print.
+            </p>
+          </div>
+          <div>
             <h4 className="mb-1 text-[12px] font-semibold text-ink-300">Writing the summary</h4>
             <p>
               On the Professional Summary section, <b className="text-ink-300">Write it for me</b> builds options from

@@ -10,6 +10,8 @@ import { useStore, SECTION_KIND_LABEL } from '../../store/useStore'
 import { cx } from '../../lib/utils'
 import { Field, Panel, TextArea, TextInput, Toggle } from '../ui'
 import { SummaryWriter } from './SummaryWriter'
+import { StructureCheck } from './StructureCheck'
+import { coreFor, isCore } from '../../lib/structure'
 
 const ADDABLE: SectionKind[] = [
   'summary', 'experience', 'education', 'skills', 'projects',
@@ -19,6 +21,7 @@ const ADDABLE: SectionKind[] = [
 export function ContentPanel() {
   const resume = useStore((s) => s.active())
   const addSection = useStore((s) => s.addSection)
+  const restoreCore = useStore((s) => s.restoreCore)
   const [adding, setAdding] = useState(false)
 
   const present = new Set(resume.sections.map((s) => s.kind))
@@ -26,6 +29,21 @@ export function ContentPanel() {
   return (
     <div className="flex flex-col gap-2.5 p-3.5">
       <ProfileCard />
+
+      <StructureCheck resume={resume} />
+
+      {resume.sections.length === 0 && (
+        <div className="rf-card p-3">
+          <p className="text-[12px] font-semibold text-ink-300">This resume has no sections</p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+            ATS software files a resume by its section headings. Without Summary, Experience, Education and Skills
+            there is nothing to parse and the score stays near zero.
+          </p>
+          <button type="button" className="rf-btn rf-btn-primary mt-2 w-full" onClick={() => restoreCore()}>
+            <Plus className="h-3.5 w-3.5" /> Add the ATS skeleton
+          </button>
+        </div>
+      )}
 
       {resume.sections.map((section, index) => (
         <SectionCard key={section.id} section={section} index={index} total={resume.sections.length} />
@@ -158,6 +176,21 @@ function SectionCard({ section, index, total }: { section: Section; index: numbe
 
   const isSkills = section.kind === 'skills' || section.kind === 'languages'
   const isSummary = section.kind === 'summary'
+  const core = coreFor(section.kind)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  // A core section with nothing in it yet: show what ATS expects instead of a blank box.
+  const empty =
+    section.kind === 'summary'
+      ? !section.entries.some((e) => e.bullets.some((b) => b.trim()))
+      : !section.entries.some(
+          (e) =>
+            e.title.trim() ||
+            e.organization.trim() ||
+            e.location.trim() ||
+            e.tags.length > 0 ||
+            e.bullets.some((b) => b.trim()),
+        )
 
   return (
     <div id={`sec-${section.id}`} className={cx('rf-card overflow-hidden transition', !section.visible && 'opacity-60')}>
@@ -176,6 +209,14 @@ function SectionCard({ section, index, total }: { section: Section; index: numbe
           title={section.title}
           className="min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] font-semibold text-ink-300 outline-none transition hover:border-ink-800 focus:border-blue-500/60 focus:bg-ink-900"
         />
+        {core && (
+          <span
+            className="flex-none rounded border border-ink-700 px-1 py-px text-[9px] uppercase tracking-wide text-ink-500"
+            title="One of the four sections ATS needs"
+          >
+            ATS
+          </span>
+        )}
         <button type="button" className="rf-icon-btn" onClick={() => moveSection(section.id, -1)} disabled={index === 0} title="Move up">
           <ArrowUp className={cx('h-3.5 w-3.5', index === 0 && 'opacity-30')} />
         </button>
@@ -190,13 +231,68 @@ function SectionCard({ section, index, total }: { section: Section; index: numbe
         >
           {section.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         </button>
-        <button type="button" className="rf-icon-btn hover:!text-rose-300" onClick={() => deleteSection(section.id)} title="Delete section">
+        <button
+          type="button"
+          className="rf-icon-btn hover:!text-rose-300"
+          onClick={() => (isCore(section.kind) ? setConfirmDelete(true) : deleteSection(section.id))}
+          title={isCore(section.kind) ? 'Remove a required section' : 'Delete section'}
+        >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>
 
+      {confirmDelete && (
+        <div className="mx-2.5 mb-2 rounded-lg border border-rose-900/60 bg-rose-950/25 px-2.5 py-2">
+          <p className="text-[11.5px] font-medium text-rose-200">
+            {section.title} is one of the four sections ATS needs.
+          </p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-rose-200/70">
+            Hiding keeps it out of the PDF but leaves it here so you can fill it in later.
+          </p>
+          <div className="mt-1.5 flex gap-1.5">
+            <button
+              type="button"
+              className="rf-btn px-2 py-0.5 text-[10.5px]"
+              onClick={() => {
+                patchSection(section.id, { visible: false })
+                setConfirmDelete(false)
+              }}
+            >
+              Hide instead
+            </button>
+            <button
+              type="button"
+              className="rf-btn border-rose-900/60 px-2 py-0.5 text-[10.5px] text-rose-300 hover:bg-rose-950/40"
+              onClick={() => deleteSection(section.id)}
+            >
+              Delete anyway
+            </button>
+            <button
+              type="button"
+              className="rf-btn ml-auto px-2 py-0.5 text-[10.5px] text-ink-400"
+              onClick={() => setConfirmDelete(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       {!collapsed && (
         <div className="border-t border-ink-800/80 p-2.5">
+          {core && empty && (
+            <div className="mb-2 rounded-lg border border-blue-900/40 bg-blue-950/15 px-2.5 py-2">
+              <p className="text-[11px] font-medium text-blue-200">What ATS needs here</p>
+              <ul className="mt-1 space-y-0.5">
+                {core.needs.map((need) => (
+                  <li key={need} className="flex gap-1.5 text-[11px] leading-snug text-ink-400">
+                    <span className="text-blue-500/70">·</span>
+                    <span>{need}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {isSummary ? (
             <SummaryEditor section={section} />
           ) : isSkills ? (

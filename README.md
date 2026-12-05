@@ -41,6 +41,17 @@ generated locally.
   flow) and table-based Word exports. Scanned/image-only PDFs are detected and explained
   instead of producing an empty resume.
 
+**Structure**
+- **The ATS skeleton always stays on screen.** Summary, Experience, Education and Skills are
+  listed with their state (ready / needs work / empty / hidden / missing) even when they are
+  not on the resume, so deleting one never leaves you guessing what ATS wants back.
+- Deleting one of those four asks first and offers "Hide instead"; "Add" restores it in the
+  right position, one at a time or all four at once. Anything else (projects, certifications)
+  deletes immediately — it is optional.
+- Empty required sections show what belongs in them, and the ATS report repeats the same
+  checklist with a one-click fix. Empty sections never print, so the scaffold costs nothing
+  in the exported PDF.
+
 **Writing**
 - **Write the professional summary for you.** One click turns your years of experience, your
   headline and skill groups, the skills your target job description asks for, and your
@@ -131,6 +142,7 @@ src/
     pdfText.ts             PDF text extraction: lines, font sizes, column segments
     pdfImport.ts           PDF → resume heuristic parser (sections, entries, dates)
     write.ts               summary writer: facts, skill ranking, sentence assembly
+    structure.ts           the four ATS-required sections: state, restore, ordering
     defaults.ts            templates, fonts, section presets, sample resume + sample job ad
     ats.ts                 scoring engine, page estimator, language resources
     keywords.ts            JD term extraction, stemming, phrase matching, skill lexicon
@@ -144,6 +156,7 @@ src/
     TopBar.tsx, Rail.tsx
     ImportPdfModal.tsx     drag-and-drop PDF import with review step
     editor/SummaryWriter.tsx  the "write it for me" panel
+    editor/StructureCheck.tsx the always-on ATS skeleton checklist
     editor/ContentPanel.tsx, editor/DesignPanel.tsx
     preview/PreviewPane.tsx
     ats/AtsPanel.tsx
@@ -152,6 +165,7 @@ scripts/
   doctest.ts               builds a .docx and validates the archive
   importtest.ts            35 assertions over PDF import (5 real fixtures)
   writetest.ts             58 assertions over the summary writer
+  structuretest.ts         30 assertions over the ATS skeleton
   fixtures/                generated PDFs: single column, two column, table, scan
 ```
 
@@ -168,6 +182,7 @@ npm run selftest   # ATS engine: scoring direction, every check fires, keyword m
 npm run doctest    # builds a real .docx and checks the archive
 npm run importtest # parses 5 real PDFs and asserts what came out
 npm run writetest  # summary writer: facts, casing, no invention, ATS agreement
+npm run structuretest # skeleton: state detection, restore, ordering, ATS agreement
 ```
 
 `writetest` is the one that keeps the writer honest: it checks that every number in a

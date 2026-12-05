@@ -10,6 +10,7 @@ import { SAMPLE_JD } from '../../lib/defaults'
 import { detectedSkills, textMentions } from '../../lib/keywords'
 import { resumePlainText } from '../../lib/text'
 import { useStore } from '../../store/useStore'
+import { coreStatus } from '../../lib/structure'
 import { cx } from '../../lib/utils'
 import { Badge, Segmented, TextArea, TextInput } from '../ui'
 
@@ -67,7 +68,7 @@ export function AtsPanel() {
         </div>
 
         {tab === 'overview' && (
-          <Overview result={result} openSection={openSection} onOpenMatch={() => setTab('match')} />
+          <Overview resume={resume} result={result} openSection={openSection} onOpenMatch={() => setTab('match')} />
         )}
         {tab === 'match' && <JobMatch resume={resume} result={result} />}
         {tab === 'parse' && <ParseView resume={resume} />}
@@ -116,14 +117,17 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: 'go
 }
 
 function Overview({
-  result, openSection, onOpenMatch,
+  resume, result, openSection, onOpenMatch,
 }: {
+  resume: Resume
   result: ReturnType<typeof analyseResume>
   openSection: (kind: string) => void
   onOpenMatch: () => void
 }) {
   return (
     <div className="mt-4 space-y-4">
+      <RequiredSections resume={resume} openSection={openSection} />
+
       <div className="rf-card p-4">
         <h3 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-500">Score breakdown</h3>
         <div className="space-y-2.5">
@@ -194,6 +198,75 @@ function Overview({
           no black box.
         </p>
       </div>
+    </div>
+  )
+}
+
+const REQUIRED_TONE = {
+  ready: 'text-emerald-400',
+  thin: 'text-amber-400',
+  empty: 'text-amber-400',
+  hidden: 'text-ink-500',
+  missing: 'text-rose-400',
+} as const
+
+/**
+ * The four sections ATS files a resume by, always listed — including the ones that
+ * are missing, with a one-click way to put them back.
+ */
+function RequiredSections({ resume, openSection }: { resume: Resume; openSection: (kind: string) => void }) {
+  const status = coreStatus(resume)
+  const restoreCore = useStore((s) => s.restoreCore)
+  const patchSection = useStore((s) => s.patchSection)
+  const ready = status.filter((s) => s.state === 'ready').length
+
+  return (
+    <div className="rf-card p-4">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <h3 className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-500">Required sections</h3>
+        <span className={cx('text-[11px] tabular-nums', ready === 4 ? 'text-emerald-400' : 'text-ink-500')}>
+          {ready} of 4 ready
+        </span>
+      </div>
+      <div className="space-y-1">
+        {status.map((item) => (
+          <div key={item.kind} className="flex items-center gap-2">
+            <span className={cx('w-3 flex-none text-center text-[11px]', REQUIRED_TONE[item.state])}>
+              {item.state === 'ready' ? '✓' : item.state === 'missing' ? '✕' : item.state === 'hidden' ? '–' : '!'}
+            </span>
+            <span className="w-[132px] flex-none truncate text-[11.5px] text-ink-300">{item.title}</span>
+            <span className="min-w-0 flex-1 truncate text-[10.5px] text-ink-600">{item.note}</span>
+            {item.state === 'missing' ? (
+              <button
+                type="button"
+                onClick={() => restoreCore(item.kind)}
+                className="rf-btn flex-none px-1.5 py-0.5 text-[10px]"
+              >
+                <Plus className="h-3 w-3" /> Add
+              </button>
+            ) : item.state === 'hidden' ? (
+              <button
+                type="button"
+                onClick={() => item.sectionId && patchSection(item.sectionId, { visible: true })}
+                className="rf-btn flex-none px-1.5 py-0.5 text-[10px]"
+              >
+                Show
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openSection(item.kind)}
+                className="flex-none text-[10px] text-ink-600 transition hover:text-ink-300"
+              >
+                Open
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[10.5px] leading-relaxed text-ink-600">
+        These four headings are how ATS software files your content. Everything else is optional.
+      </p>
     </div>
   )
 }

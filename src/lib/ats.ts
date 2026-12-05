@@ -303,11 +303,33 @@ export function analyseResume(resume: Resume): AtsResult {
     structure += 1
     add({ id: 'short-summary', severity: 'tip', category: 'Structure', title: 'Summary is very short', detail: 'Aim for 2–4 sentences (roughly 300–550 characters) that state your level, domain and strongest proof point.', weight: 2 })
   } else {
-    add({ id: 'no-summary', severity: 'warning', category: 'Structure', title: 'No professional summary', detail: 'Most recruiters read the top third first. Add a 3-line summary that mirrors the target role title.', weight: 3 })
+    const heading = resume.sections.some((s) => s.kind === 'summary' && s.visible)
+    add({
+      id: 'no-summary',
+      severity: 'warning',
+      category: 'Structure',
+      title: heading ? 'Summary section is empty' : 'No professional summary',
+      detail: heading
+        ? 'The heading is there but there is no text under it. Three lines that mirror the target role title is enough — the writer in Content can draft it from your skills.'
+        : 'Most recruiters read the top third first. Add a 3-line summary that mirrors the target role title.',
+      weight: 3,
+    })
   }
 
   if (roles.length >= 1) structure += 4
-  else add({ id: 'no-roles', severity: 'critical', category: 'Structure', title: 'No work experience entries', detail: 'Add at least one role with a title, company and dates.', weight: 6 })
+  else {
+    const heading = resume.sections.some((s) => s.kind === 'experience' && s.visible)
+    add({
+      id: 'no-roles',
+      severity: 'critical',
+      category: 'Structure',
+      title: heading ? 'Experience section has no roles' : 'No work experience section',
+      detail: heading
+        ? 'The heading is there but no roles are listed. Add a title, company and dates for each job.'
+        : 'Add at least one role with a title, company and dates.',
+      weight: 6,
+    })
+  }
 
   if (roles.length >= 2 && roles.filter((r) => r.bullets.some((b) => b.trim())).length >= 2) structure += 2
   else if (roles.length === 1) {
@@ -324,7 +346,17 @@ export function analyseResume(resume: Resume): AtsResult {
     structure += 1.5
     add({ id: 'few-skills', severity: 'warning', category: 'Structure', title: 'Thin skills section', detail: `Only ${skillTags.length} skills listed. ATS keyword filters read this section directly — aim for 10–18 grouped skills.`, weight: 2 })
   } else {
-    add({ id: 'no-skills', severity: 'critical', category: 'Structure', title: 'No skills section', detail: 'Keyword matching usually starts here. Add grouped hard skills (languages, tools, platforms).', weight: 3 })
+    const heading = resume.sections.some((s) => s.kind === 'skills' && s.visible)
+    add({
+      id: 'no-skills',
+      severity: 'critical',
+      category: 'Structure',
+      title: heading ? 'Skills section is empty' : 'No skills section',
+      detail: heading
+        ? 'The heading is there but no skills are listed under it. Add 10–18 grouped hard skills — keyword filters read this section directly.'
+        : 'Keyword matching usually starts here. Add grouped hard skills (languages, tools, platforms).',
+      weight: 3,
+    })
   }
 
   const order = sections.map((s) => s.kind)

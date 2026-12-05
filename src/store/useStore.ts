@@ -4,6 +4,7 @@ import type { Entry, Resume, Section, SectionKind, Theme, TemplateId } from '../
 import {
   DEFAULT_THEME, SECTION_PRESETS, TEMPLATE_THEME, blankEntry, blankSection, sampleResume,
 } from '../lib/defaults'
+import { withCoreSections } from '../lib/structure'
 import { uid } from '../lib/utils'
 
 export type Panel = 'content' | 'design'
@@ -32,6 +33,8 @@ interface Store {
   removeExtra: (id: string) => void
 
   addSection: (kind: SectionKind) => void
+  /** Puts back any of the four ATS-required sections that are missing. */
+  restoreCore: (kind?: SectionKind) => void
   patchSection: (id: string, patch: Partial<Omit<Section, 'id' | 'entries'>>) => void
   deleteSection: (id: string) => void
   moveSection: (id: string, delta: number) => void
@@ -142,6 +145,7 @@ export const useStore = create<Store>()(
 
         addSection: (kind) =>
           mutate((r) => ({ ...r, sections: [...r.sections, blankSection(kind)] })),
+        restoreCore: (kind) => mutate((r) => ({ ...r, sections: withCoreSections(r.sections, kind, true) })),
         patchSection: (id, patch) => mapSection(id, (s) => ({ ...s, ...patch })),
         deleteSection: (id) => mutate((r) => ({ ...r, sections: r.sections.filter((s) => s.id !== id) })),
         moveSection: (id, delta) =>
