@@ -56,6 +56,14 @@ export function Rail() {
             </ul>
           </div>
           <div>
+            <h4 className="mb-1 text-[12px] font-semibold text-ink-300">Importing an existing resume</h4>
+            <p>
+              Use <b className="text-ink-300">Import PDF</b> to upload a CV you already have. The text is read in
+              your browser, split into sections, and shown to you for review before anything is saved. Two-column
+              PDFs get merged into one column; scanned PDFs have no text layer and need OCR first.
+            </p>
+          </div>
+          <div>
             <h4 className="mb-1 text-[12px] font-semibold text-ink-300">Export guidance</h4>
             <p>
               <b className="text-ink-300">DOCX</b> is the most reliably parsed format at large employers.

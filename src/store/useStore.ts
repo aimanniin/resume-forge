@@ -282,11 +282,14 @@ export const useStore = create<Store>()(
           })),
         selectResume: (id) => set({ activeId: id }),
         importResume: (resume) =>
-          set((s) => ({
-            resumes: [...s.resumes, { ...resume, id: uid('r'), updatedAt: Date.now() }],
-            activeId: resume.id,
-            lastSavedAt: Date.now(),
-          })),
+          set((s) => {
+            const clone: Resume = { ...resume, id: uid('r'), updatedAt: Date.now() }
+            return {
+              resumes: [...s.resumes, clone],
+              activeId: clone.id,
+              lastSavedAt: Date.now(),
+            }
+          }),
       }
     },
     {

@@ -8,6 +8,7 @@ import { analyseResume } from '../lib/ats'
 import { exportDocx, exportJson, exportPlainText, parseImportedJson } from '../lib/exports'
 import { cx, formatRelative } from '../lib/utils'
 import { Modal, Segmented } from './ui'
+import { ImportPdfModal } from './ImportPdfModal'
 
 export function TopBar() {
   const resume = useStore((s) => s.active())
@@ -20,6 +21,7 @@ export function TopBar() {
   const [resumeMenu, setResumeMenu] = useState(false)
   const [exportMenu, setExportMenu] = useState(false)
   const [pdfModal, setPdfModal] = useState(false)
+  const [importPdfOpen, setImportPdfOpen] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
   const importRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -137,9 +139,22 @@ export function TopBar() {
               <button
                 type="button"
                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-ink-300 transition hover:bg-ink-800"
+                onClick={() => {
+                  setResumeMenu(false)
+                  setImportPdfOpen(true)
+                }}
+              >
+                <Upload className="h-3.5 w-3.5" /> Import CV from PDF
+                <span className="ml-auto rounded border border-ink-700 px-1 py-px text-[9.5px] uppercase tracking-wide text-ink-500">
+                  new
+                </span>
+              </button>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-ink-300 transition hover:bg-ink-800"
                 onClick={() => importRef.current?.click()}
               >
-                <Upload className="h-3.5 w-3.5" /> Import from JSON
+                <FileJson className="h-3.5 w-3.5" /> Import from JSON
               </button>
             </div>
           </div>
@@ -186,6 +201,16 @@ export function TopBar() {
             { value: 'ats', label: 'Report' },
           ]}
         />
+
+        <button
+          type="button"
+          onClick={() => setImportPdfOpen(true)}
+          className="rf-btn px-2.5 py-1.5 text-[11.5px]"
+          title="Import an existing CV or resume from PDF"
+        >
+          <Upload className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Import PDF</span>
+        </button>
 
         <div className="relative">
           <button
@@ -253,6 +278,8 @@ export function TopBar() {
           )}
         </div>
       </div>
+
+      <ImportPdfModal open={importPdfOpen} onClose={() => setImportPdfOpen(false)} />
 
       <Modal open={pdfModal} onClose={() => setPdfModal(false)} title="Export as PDF">
         <ol className="space-y-2 text-[12.5px] leading-relaxed text-ink-400">

@@ -10,11 +10,14 @@
     "preview": "vite preview --port 5178",
     "typecheck": "tsc --noEmit",
     "selftest": "esbuild scripts/selftest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/selftest.mjs && node node_modules/.cache/selftest.mjs",
-    "doctest": "esbuild scripts/doctest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/doctest.mjs && node node_modules/.cache/doctest.mjs"
+    "doctest": "esbuild scripts/doctest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/doctest.mjs && node node_modules/.cache/doctest.mjs",
+    "importtest": "esbuild scripts/importtest.ts --bundle --platform=node --format=esm --external:pdfjs-dist --log-level=warning --outfile=node_modules/.cache/importtest.mjs && node node_modules/.cache/importtest.mjs",
+    "test": "npm run selftest && npm run doctest && npm run importtest"
   },
   "dependencies": {
     "docx": "^9.0.2",
     "lucide-react": "^0.468.0",
+    "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zustand": "^5.0.2"

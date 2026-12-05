@@ -12,12 +12,34 @@ npm run dev        # http://127.0.0.1:5178
 npm run build      # typecheck + production build into dist/
 ```
 
+Or use the helper scripts, which run it detached with a log and PID file:
+
+```
+./run.sh           # start on http://127.0.0.1:5178 (background)
+./run.sh --prod    # build, then serve the production bundle
+PORT=8080 ./run.sh # any other port
+./status.sh        # is it up? which pid, does it answer 200?
+./stop.sh          # graceful stop (TERM, then KILL after 8s)
+```
+
+Logs go to `.run/app.log`, the PID to `.run/app.pid`. `run.sh` refuses to start if the
+port is already taken, and waits for the server to answer before reporting success.
+
 No account, no server, no upload. Resumes live in `localStorage` and exports are
 generated locally.
 
 ---
 
 ## What it does
+
+**Import**
+- **Upload an existing CV or resume as PDF.** Text is extracted with pdf.js in the
+  browser, then parsed into profile, sections, dates and bullets. You see a review screen
+  (contact fields, sections found, confidence, warnings) before anything is added, and the
+  import always creates a *new* resume rather than overwriting one.
+- Handles single-column PDFs, two-column layouts (columns are detected and merged into one
+  flow) and table-based Word exports. Scanned/image-only PDFs are detected and explained
+  instead of producing an empty resume.
 
 **Editor**
 - Multiple resumes per browser, with duplicate / rename / delete and JSON import-export.
@@ -96,6 +118,8 @@ a particular vendor's ranking model, and it says so in the UI.
 src/
   types.ts                 resume, theme and ATS data model
   lib/
+    pdfText.ts             PDF text extraction: lines, font sizes, column segments
+    pdfImport.ts           PDF → resume heuristic parser (sections, entries, dates)
     defaults.ts            templates, fonts, section presets, sample resume + sample job ad
     ats.ts                 scoring engine, page estimator, language resources
     keywords.ts            JD term extraction, stemming, phrase matching, skill lexicon
@@ -107,12 +131,15 @@ src/
   components/
     ResumeDocument.tsx     the single renderer used by preview *and* print
     TopBar.tsx, Rail.tsx
+    ImportPdfModal.tsx     drag-and-drop PDF import with review step
     editor/ContentPanel.tsx, editor/DesignPanel.tsx
     preview/PreviewPane.tsx
     ats/AtsPanel.tsx
 scripts/
   selftest.ts              48 assertions over the scoring engine
   doctest.ts               builds a .docx and validates the archive
+  importtest.ts            35 assertions over PDF import (5 real fixtures)
+  fixtures/                generated PDFs: single column, two column, table, scan
 ```
 
 `ResumeDocument` is rendered twice: once scaled for the preview and once into `#print-area`
@@ -123,9 +150,17 @@ for printing. There is no second layout path, which is why the PDF cannot drift 
 ## Verification
 
 ```
+npm test           # all of the below
 npm run selftest   # ATS engine: scoring direction, every check fires, keyword matching
 npm run doctest    # builds a real .docx and checks the archive
+npm run importtest # parses 5 real PDFs and asserts what came out
 ```
+
+`importtest` runs the parser over PDFs generated from the HTML in `scripts/fixtures/`
+(single column, two column, table-based), a PDF this app exported itself, and an
+image-only "scan". It asserts the extracted name, email, phone, location, role count,
+dates, company names and bullet counts — so a regression in the heuristics fails the
+build rather than silently degrading imports.
 
 The engine tests assert behaviour, not magic numbers: a weak resume must always score below a
 strong one, an empty resume must not earn formatting credit, and every documented check must
@@ -146,3 +181,6 @@ and every bullet on the correct page, with no glyph-spacing artefacts.
 - The page estimate models Chrome's fragmentation; other engines paginate slightly differently.
 - Keyword matching is lexical, not semantic: it will not infer that "led a team" satisfies
   "people management". Treat the coverage number as a checklist, not a verdict.
+- PDF import is heuristic. Single-column PDFs are near-perfect; two-column and table
+  layouts are merged into one column and may need reordering; scanned PDFs need OCR first;
+  password-protected PDFs must be unlocked before importing.

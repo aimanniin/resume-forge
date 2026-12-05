@@ -262,7 +262,11 @@ export function Modal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
-        className={cx('rf-card w-full animate-fade-in bg-ink-900 p-5 shadow-panel', wide ? 'max-w-2xl' : 'max-w-md')}
+        className={cx(
+          'rf-card w-full animate-fade-in overflow-y-auto bg-ink-900 p-5 shadow-panel',
+          'max-h-[88vh]',
+          wide ? 'max-w-2xl' : 'max-w-md',
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-start justify-between gap-4">
