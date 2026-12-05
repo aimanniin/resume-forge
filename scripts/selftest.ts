@@ -107,6 +107,17 @@ check('empty resume does not crash or score high', emptyResult.score <= 12, `got
 check('empty resume flagged as nothing to score', emptyResult.issues.some((i) => i.id === 'empty'))
 check('empty resume reports no-page crash', emptyResult.stats.pages >= 1)
 
+const ampersand: Resume = structuredClone(base)
+ampersand.sections.push({
+  id: 'awards-1', kind: 'awards', title: 'Awards & Honours', visible: true, layout: 'stacked',
+  entries: [{ id: 'aw1', title: 'Best Paper', organization: 'IEEE', location: '', startDate: '2023-01', endDate: '', current: false, meta: '', link: '', bullets: [], tags: [] }],
+})
+check('recognises "Awards & Honours" heading', !analyseResume(ampersand).issues.some((i) => i.id === 'headings'))
+
+const dotted: Resume = structuredClone(base)
+dotted.theme.dateFormat = 'YYYY.MM'
+check('parse view reads YYYY.MM date ranges', simulateParse(dotted).fields.find((f) => f.label === 'Date ranges')!.ok)
+
 const renamed: Resume = structuredClone(base)
 section(renamed, 'experience').title = 'Where I have worked'
 check('flags non-standard heading', analyseResume(renamed).issues.some((i) => i.id === 'headings'))

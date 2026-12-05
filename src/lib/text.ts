@@ -50,8 +50,32 @@ export function sectionBody(section: Section, resume: Resume): string[] {
   return out
 }
 
+/** A section counts as visible only if it is enabled *and* has something in it. */
+export function hasContent(section: Section): boolean {
+  if (!section.entries.length) return false
+  // A skill group with a label but no skills is still empty — it would print
+  // as "Languages:" followed by nothing.
+  if (section.kind === 'skills' || section.kind === 'languages') {
+    return section.entries.some((e) => e.tags.some((tg) => tg.trim()))
+  }
+  if (section.kind === 'summary') {
+    return section.entries.some((e) => e.bullets.some((b) => b.trim()))
+  }
+  return section.entries.some((e) =>
+    Boolean(
+      e.title.trim() ||
+      e.organization.trim() ||
+      e.location.trim() ||
+      e.meta.trim() ||
+      e.link.trim() ||
+      e.bullets.some((b) => b.trim()) ||
+      e.tags.some((tg) => tg.trim()),
+    ),
+  )
+}
+
 export function visibleSections(resume: Resume): Section[] {
-  return resume.sections.filter((s) => s.visible && (s.entries.length > 0))
+  return resume.sections.filter((s) => s.visible && hasContent(s))
 }
 
 /** The exact text an ATS extracts from the exported document. */
@@ -87,7 +111,7 @@ export const STANDARD_HEADINGS: Record<string, string[]> = {
   skills: ['skills', 'technical skills', 'core competencies', 'competencies', 'technologies', 'expertise', 'areas of expertise'],
   projects: ['projects', 'selected projects', 'personal projects', 'portfolio'],
   certifications: ['certifications', 'certificates', 'licenses', 'certifications & licenses', 'credentials'],
-  awards: ['awards', 'honours', 'honors', 'awards & honours', 'achievements'],
+  awards: ['awards', 'honours', 'honors', 'awards & honours', 'awards and honours', 'awards honours', 'achievements'],
   publications: ['publications', 'papers', 'research', 'selected publications'],
   languages: ['languages', 'language skills'],
   custom: [],
@@ -117,8 +141,11 @@ export interface ParseSimulation {
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i
 const PHONE_RE = /(\+?\d[\d ()-]{7,}\d)/
 const URL_RE = /((?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[^\s|]*)?)/i
-const DATE_RANGE_RE =
-  /((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d{4}|\d{4})\s*[–—-]\s*((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d{4}|\d{4}|present|current)/i
+// Covers every date format the app can emit: "Mar 2021", "2021", "2021.03",
+// "03/2021" and the "Present" sentinel.
+const DATE_TOKEN =
+  '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s*\\d{4}|\\d{4}[./-]\\d{1,2}|\\d{1,2}[/-]\\d{4}|\\d{4}'
+const DATE_RANGE_RE = new RegExp(`(${DATE_TOKEN})\\s*[–—−-]\\s*(${DATE_TOKEN}|present|current)`, 'i')
 
 /**
  * A deliberately literal parser: simulates how a cheap ATS reads the
@@ -132,7 +159,17 @@ export function simulateParse(resume: Resume): ParseSimulation {
   const email = EMAIL_RE.exec(head)?.[0] ?? EMAIL_RE.exec(text)?.[0] ?? ''
   const phoneRaw = PHONE_RE.exec(head.replace(EMAIL_RE, ''))?.[0] ?? ''
   const firstNonEmpty = lines.find(Boolean) ?? ''
-  const urls = Array.from(new Set((text.match(new RegExp(URL_RE.source, 'gi')) ?? []).filter((u) => !u.includes('@') && /\./.test(u)))).slice(0, 4)
+  const looksLikeHeading =
+    /^(professional summary|work experience|professional experience|education|skills|technical skills|summary|projects|selected projects|certifications|awards|languages)\b/i.test(firstNonEmpty)
+  // Strip email addresses first, otherwise "gmail.com" is read as a link.
+  const withoutEmails = text.replace(new RegExp(EMAIL_RE.source, 'gi'), ' ')
+  const urls = Array.from(
+    new Set(
+      (withoutEmails.match(new RegExp(URL_RE.source, 'gi')) ?? [])
+        .map((u) => u.trim())
+        .filter((u) => !u.includes('@') && /\.[a-z]{2,}/i.test(u)),
+    ),
+  ).slice(0, 4)
   const headings = visibleSections(resume).map((s) => ({
     title: s.title,
     recognized: isStandardHeading(s.kind, s.title),
@@ -152,7 +189,7 @@ export function simulateParse(resume: Resume): ParseSimulation {
     0,
   )
   const fields: ParsedField[] = [
-    { label: 'Name', value: firstNonEmpty, ok: firstNonEmpty.length > 2 },
+    { label: 'Name', value: firstNonEmpty, ok: firstNonEmpty.length > 2 && !looksLikeHeading },
     { label: 'Email', value: email, ok: Boolean(email) },
     {
       label: 'Phone',

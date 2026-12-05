@@ -111,7 +111,7 @@ src/
     preview/PreviewPane.tsx
     ats/AtsPanel.tsx
 scripts/
-  selftest.ts              46 assertions over the scoring engine
+  selftest.ts              48 assertions over the scoring engine
   doctest.ts               builds a .docx and validates the archive
 ```
 

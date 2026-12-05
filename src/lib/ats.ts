@@ -665,12 +665,15 @@ function isStandardTitle(kind: string, title: string): boolean {
     skills: ['skills', 'technical skills', 'core competencies', 'expertise'],
     projects: ['projects', 'selected projects', 'portfolio'],
     certifications: ['certifications', 'certificates', 'licenses'],
-    awards: ['awards', 'honours', 'honors', 'achievements'],
+    awards: ['awards', 'honours', 'honors', 'achievements', 'awards honours', 'awards and honours', 'honours awards'],
     publications: ['publications', 'research'],
     languages: ['languages'],
   }
-  const norm = title.trim().toLowerCase().replace(/[^a-z ]/g, '')
-  return (map[kind] ?? []).includes(norm)
+  // Compare with punctuation stripped on both sides so "Awards & Honours"
+  // matches the "awards honours" canonical form.
+  const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
+  const key = norm(title)
+  return (map[kind] ?? []).some((entry) => norm(entry) === key)
 }
 
 function isAtsFont(font: string): boolean {

@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { Entry, Resume, Section, Theme } from '../types'
 import { FONT_STACK } from '../lib/defaults'
 import { dateRange } from '../lib/utils'
+import { visibleSections } from '../lib/text'
 
 export const PAGE_MM = {
   A4: { w: 210, h: 297 },
@@ -57,11 +58,9 @@ export function ResumeDocument({ resume, mode = 'screen' }: Props) {
   return (
     <div className="rf-doc" style={docStyle}>
       <Header resume={resume} />
-      {resume.sections
-        .filter((s) => s.visible && (s.entries.length > 0 || s.kind === 'summary'))
-        .map((section) => (
-          <SectionBlock key={section.id} section={section} resume={resume} />
-        ))}
+      {visibleSections(resume).map((section) => (
+        <SectionBlock key={section.id} section={section} resume={resume} />
+      ))}
     </div>
   )
 }

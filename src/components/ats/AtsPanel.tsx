@@ -490,7 +490,7 @@ function ParseView({ resume }: { resume: Resume }) {
             {copied ? 'Copied' : 'Copy text'}
           </button>
         </div>
-        <pre className="mt-3 max-h-72 overflow-auto rounded-lg border border-ink-800 bg-ink-950 p-3 font-mono text-[10.5px] leading-relaxed text-ink-400">
+        <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-800 bg-ink-950 p-3 font-mono text-[10.5px] leading-relaxed text-ink-400">
 {parsed.text}
         </pre>
       </div>
