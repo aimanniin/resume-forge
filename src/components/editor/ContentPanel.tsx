@@ -9,6 +9,7 @@ import { analyseBullet, normaliseDateInput, splitBullets, suggestRewrite } from 
 import { useStore, SECTION_KIND_LABEL } from '../../store/useStore'
 import { cx } from '../../lib/utils'
 import { Field, Panel, TextArea, TextInput, Toggle } from '../ui'
+import { SummaryWriter } from './SummaryWriter'
 
 const ADDABLE: SectionKind[] = [
   'summary', 'experience', 'education', 'skills', 'projects',
@@ -219,11 +220,37 @@ function SectionCard({ section, index, total }: { section: Section; index: numbe
 
 function SummaryEditor({ section }: { section: Section }) {
   const patchEntry = useStore((s) => s.patchEntry)
+  const writeSummary = useStore((s) => s.writeSummary)
+  const [writing, setWriting] = useState(false)
   const entry = section.entries[0]
   const text = entry?.bullets.join('\n\n') ?? ''
   const words = text.trim().split(/\s+/).filter(Boolean).length
   return (
     <div>
+      {writing ? (
+        <div className="mb-2">
+          <SummaryWriter
+            sectionId={section.id}
+            current={text}
+            onClose={() => setWriting(false)}
+            onRestore={(previous) => writeSummary(section.id, previous)}
+          />
+        </div>
+      ) : (
+        <div className="mb-1.5 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setWriting(true)}
+            className="rf-btn border-blue-800/60 bg-blue-950/30 px-2 py-1 text-[11px] text-blue-200 hover:border-blue-700/70 hover:bg-blue-900/30"
+          >
+            <Sparkles className="h-3 w-3" />
+            {text.trim() ? 'Rewrite summary' : 'Write it for me'}
+          </button>
+          {!text.trim() && (
+            <span className="text-[10.5px] text-ink-600">from your skills + results</span>
+          )}
+        </div>
+      )}
       <TextArea
         value={text}
         minHeight={110}

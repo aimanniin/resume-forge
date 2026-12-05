@@ -41,6 +41,16 @@ generated locally.
   flow) and table-based Word exports. Scanned/image-only PDFs are detected and explained
   instead of producing an empty resume.
 
+**Writing**
+- **Write the professional summary for you.** One click turns your years of experience, your
+  headline and skill groups, the skills your target job description asks for, and your
+  strongest measured bullet into four styles — Impact, Skills, Short, Career change — each
+  with three variations. Toggle which skills to feature, edit the opening title, insert the
+  one you like, undo if you change your mind.
+- It reads the resume and the job ad; it never invents an employer, a metric or a job title.
+  Everything it writes can be traced to a line you typed, and each option is audited for
+  first person, buzzwords, missing numbers and length before you see it.
+
 **Editor**
 - Multiple resumes per browser, with duplicate / rename / delete and JSON import-export.
 - Sections: Summary, Experience, Education, Skills, Projects, Certifications, Awards,
@@ -120,6 +130,7 @@ src/
   lib/
     pdfText.ts             PDF text extraction: lines, font sizes, column segments
     pdfImport.ts           PDF → resume heuristic parser (sections, entries, dates)
+    write.ts               summary writer: facts, skill ranking, sentence assembly
     defaults.ts            templates, fonts, section presets, sample resume + sample job ad
     ats.ts                 scoring engine, page estimator, language resources
     keywords.ts            JD term extraction, stemming, phrase matching, skill lexicon
@@ -132,6 +143,7 @@ src/
     ResumeDocument.tsx     the single renderer used by preview *and* print
     TopBar.tsx, Rail.tsx
     ImportPdfModal.tsx     drag-and-drop PDF import with review step
+    editor/SummaryWriter.tsx  the "write it for me" panel
     editor/ContentPanel.tsx, editor/DesignPanel.tsx
     preview/PreviewPane.tsx
     ats/AtsPanel.tsx
@@ -139,6 +151,7 @@ scripts/
   selftest.ts              48 assertions over the scoring engine
   doctest.ts               builds a .docx and validates the archive
   importtest.ts            35 assertions over PDF import (5 real fixtures)
+  writetest.ts             58 assertions over the summary writer
   fixtures/                generated PDFs: single column, two column, table, scan
 ```
 
@@ -154,7 +167,13 @@ npm test           # all of the below
 npm run selftest   # ATS engine: scoring direction, every check fires, keyword matching
 npm run doctest    # builds a real .docx and checks the archive
 npm run importtest # parses 5 real PDFs and asserts what came out
+npm run writetest  # summary writer: facts, casing, no invention, ATS agreement
 ```
+
+`writetest` is the one that keeps the writer honest: it checks that every number in a
+generated summary already exists in the resume, that no option trips the ATS engine's own
+checks, that the role title is never repeated, and that thin resumes (no metrics, no
+experience, empty) degrade gracefully instead of producing filler.
 
 `importtest` runs the parser over PDFs generated from the HTML in `scripts/fixtures/`
 (single column, two column, table-based), a PDF this app exported itself, and an
@@ -184,3 +203,6 @@ and every bullet on the correct page, with no glyph-spacing artefacts.
 - PDF import is heuristic. Single-column PDFs are near-perfect; two-column and table
   layouts are merged into one column and may need reordering; scanned PDFs need OCR first;
   password-protected PDFs must be unlocked before importing.
+- The summary writer is rule-based, not a language model. It composes sentences from your
+  own facts, so it is fast, offline and incapable of fabricating an achievement — but it
+  will not paraphrase like ChatGPT either. Treat its output as a strong first draft.

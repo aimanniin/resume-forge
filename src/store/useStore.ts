@@ -38,6 +38,8 @@ interface Store {
 
   addEntry: (sectionId: string) => void
   patchEntry: (sectionId: string, entryId: string, patch: Partial<Entry>) => void
+  /** Replaces the summary, creating its entry if the section is still empty. */
+  writeSummary: (sectionId: string, text: string) => void
   deleteEntry: (sectionId: string, entryId: string) => void
   duplicateEntry: (sectionId: string, entryId: string) => void
   moveEntry: (sectionId: string, entryId: string, delta: number) => void
@@ -151,6 +153,16 @@ export const useStore = create<Store>()(
         addEntry: (sectionId) =>
           mapSection(sectionId, (s) => ({ ...s, entries: [...s.entries, blankEntry(s.kind)] })),
         patchEntry: (sectionId, entryId, patch) => mapEntry(sectionId, entryId, (e) => ({ ...e, ...patch })),
+
+        writeSummary: (sectionId, text) =>
+          mapSection(sectionId, (s) => {
+            const clean = text.trim()
+            if (!clean) return s
+            if (!s.entries.length) return { ...s, entries: [{ ...blankEntry('summary'), bullets: [clean] }] }
+            const entries = s.entries.slice()
+            entries[0] = { ...entries[0], bullets: [clean] }
+            return { ...s, entries }
+          }),
         deleteEntry: (sectionId, entryId) =>
           mapSection(sectionId, (s) => ({ ...s, entries: s.entries.filter((e) => e.id !== entryId) })),
         duplicateEntry: (sectionId, entryId) =>

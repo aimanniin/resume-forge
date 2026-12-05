@@ -56,6 +56,16 @@ export function Rail() {
             </ul>
           </div>
           <div>
+            <h4 className="mb-1 text-[12px] font-semibold text-ink-300">Writing the summary</h4>
+            <p>
+              On the Professional Summary section, <b className="text-ink-300">Write it for me</b> builds options from
+              what your resume already says: your years of experience, the skills in your headline and skill groups,
+              the skills your target job description asks for, and your strongest measured bullet. Pick a style,
+              toggle which skills to feature, and insert the one you like. Every figure comes from your own bullets —
+              nothing is invented, and nothing leaves the browser.
+            </p>
+          </div>
+          <div>
             <h4 className="mb-1 text-[12px] font-semibold text-ink-300">Importing an existing resume</h4>
             <p>
               Use <b className="text-ink-300">Import PDF</b> to upload a CV you already have. The text is read in

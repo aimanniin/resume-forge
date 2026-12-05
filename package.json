@@ -12,7 +12,8 @@
     "selftest": "esbuild scripts/selftest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/selftest.mjs && node node_modules/.cache/selftest.mjs",
     "doctest": "esbuild scripts/doctest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/doctest.mjs && node node_modules/.cache/doctest.mjs",
     "importtest": "esbuild scripts/importtest.ts --bundle --platform=node --format=esm --external:pdfjs-dist --log-level=warning --outfile=node_modules/.cache/importtest.mjs && node node_modules/.cache/importtest.mjs",
-    "test": "npm run selftest && npm run doctest && npm run importtest"
+    "test": "npm run selftest && npm run doctest && npm run importtest && npm run writetest",
+    "writetest": "esbuild scripts/writetest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/writetest.mjs && node node_modules/.cache/writetest.mjs"
   },
   "dependencies": {
     "docx": "^9.0.2",
