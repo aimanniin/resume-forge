@@ -1,0 +1,229 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-ink-950 text-ink-300 antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01';
+    overscroll-behavior: none;
+  }
+
+  ::selection {
+    background: rgba(96, 165, 250, 0.28);
+    color: #fff;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a303a transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #2a303a;
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #3a4250;
+    background-clip: content-box;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+}
+
+@layer components {
+  .rf-input {
+    @apply w-full rounded-lg border border-ink-700 bg-ink-900/70 px-3 py-2 text-[13px] text-ink-300
+      placeholder:text-ink-500/70 outline-none transition
+      focus:border-blue-500/60 focus:bg-ink-900 focus:ring-2 focus:ring-blue-500/15;
+  }
+
+  .rf-textarea {
+    @apply rf-input resize-y leading-relaxed;
+    min-height: 72px;
+  }
+
+  .rf-label {
+    @apply mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-ink-500;
+  }
+
+  .rf-btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-ink-700 bg-ink-850 px-3 py-2
+      text-[12.5px] font-medium text-ink-300 transition hover:border-ink-600 hover:bg-ink-800
+      hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40;
+  }
+
+  .rf-btn-primary {
+    @apply border-blue-600/70 bg-blue-600 text-white hover:border-blue-500 hover:bg-blue-500;
+  }
+
+  .rf-btn-ghost {
+    @apply border-transparent bg-transparent hover:border-ink-700 hover:bg-ink-850;
+  }
+
+  .rf-btn-danger {
+    @apply border-rose-900/60 bg-rose-950/40 text-rose-300 hover:border-rose-700/70 hover:bg-rose-950/70 hover:text-rose-200;
+  }
+
+  .rf-icon-btn {
+    @apply inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-ink-500
+      transition hover:border-ink-700 hover:bg-ink-800 hover:text-ink-300;
+  }
+
+  .rf-card {
+    @apply rounded-xl border border-ink-800 bg-ink-900/60;
+  }
+
+  .rf-seg {
+    @apply inline-flex rounded-lg border border-ink-800 bg-ink-900/80 p-0.5;
+  }
+
+  .rf-seg > button {
+    @apply rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium text-ink-400 transition hover:text-ink-300;
+  }
+
+  .rf-seg > button[data-active='true'] {
+    @apply bg-ink-700 text-white shadow-sm;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Resume document                                                    */
+/* ------------------------------------------------------------------ */
+
+.rf-doc {
+  font-kerning: normal;
+  font-variant-ligatures: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.rf-doc * {
+  box-sizing: border-box;
+}
+
+.rf-entry {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.rf-heading-anchor {
+  break-after: avoid;
+  page-break-after: avoid;
+  break-inside: avoid;
+}
+
+/* Keep the first block of a section on the same page as its heading */
+.rf-heading-anchor + div {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+
+.rf-doc section {
+  break-inside: auto;
+}
+
+.rf-bullet-row {
+  display: flex;
+  gap: 0.45em;
+}
+
+.rf-bullet-mark {
+  flex: none;
+  width: 1em;
+  text-align: left;
+}
+
+/* Screen-only page break guides inside the preview sheet */
+.rf-page-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed rgba(239, 68, 68, 0.45);
+  pointer-events: none;
+}
+
+.rf-page-rule::after {
+  content: attr(data-label);
+  position: absolute;
+  right: 8px;
+  top: 3px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(239, 68, 68, 0.75);
+  background: rgba(255, 255, 255, 0.9);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Print                                                              */
+/* ------------------------------------------------------------------ */
+
+#print-area {
+  display: none;
+}
+
+@media print {
+  /* Without this, Chrome paints the page canvas #121212 because of the
+     dark UI theme, and every exported PDF gets a black border. */
+  html {
+    color-scheme: light !important;
+    background: #fff !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body > #root {
+    display: none !important;
+  }
+
+  #print-area {
+    display: block !important;
+  }
+
+  .rf-doc {
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .rf-no-print {
+    display: none !important;
+  }
+}
