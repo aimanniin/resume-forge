@@ -28,7 +28,10 @@ export const ACTION_VERBS = new Set(
   simplified simulated sold sourced spearheaded sponsored staffed standardised standardized steered stimulated
   strategised strategized strengthened structured studied submitted succeeded supervised supported surpassed
   surveyed sustained synthesised synthesized taught tested tracked trained transformed translated tripled
-  troubleshot uncovered unified upgraded validated verified won wrote`
+  troubleshot uncovered unified upgraded validated verified won wrote used set made kept held paid sent met got
+  put took gave found told brought bought chose saw dealt thought contributed backed rolled came went said begun
+  became spoke stood heard felt lost rose sought threw wore fed fought referred occurred preferred controlled
+  committed admitted submitted rebuilt oversaw driven shown chosen`
     .split(/\s+/)
     .filter(Boolean),
 )

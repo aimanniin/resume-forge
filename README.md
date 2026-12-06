@@ -63,12 +63,21 @@ generated locally.
   first person, buzzwords, missing numbers and length before you see it.
 
 **Editor**
-- **Ideas for a blank Experience box.** If you don't know what to write, the entry offers
-  role-aware example bullets (engineering, data, design, product, teaching, finance, support,
-  sales, admin, first job) filtered by Impact / Ownership / Quality / Team, each with a note on
-  why it works. Numbers sit in `[brackets]` so nothing is invented; the scorer flags them until
-  you fill them in. A four-field builder ("verb + what you did + result") assembles one
-  grammatical bullet when you'd rather write your own.
+- **Ideas for a blank Experience box.** Three ways in, from the entry you are editing:
+  - *Examples* — role-aware bullets (engineering, data, design, product, teaching, finance,
+    support, sales, admin, first job) filtered by Impact / Ownership / Quality / Team, each
+    with a note on why it works. Numbers sit in `[brackets]` so nothing is invented.
+  - *Build one* — three plain questions: what did you do, what changed because of it, and the
+    number. The result choices are written in everyday words with a worked example
+    ("Saved time or money — saving 6 hours a week"), and "What counts as a number?" lists the
+    kinds of evidence that count (count, frequency, time, %, money, people). The preview shows
+    the sentence and whether it has a verb and a number before you add it.
+  - *Rephrase* — type it how you would say it ("I do maintenance on lab pc then upgrade from
+    local user to use active directory") and get one ATS-shaped bullet per action:
+    "Maintained lab PCs" and "Upgraded lab PCs from local user accounts to Active Directory".
+    Verbs become past tense, "I"/"my" are dropped, product names get their real casing, and
+    each bullet is shown with an editable draft plus the number it is missing. It only
+    restructures what you typed; it never adds a fact or a figure.
 - Multiple resumes per browser, with duplicate / rename / delete and JSON import-export.
 - Sections: Summary, Experience, Education, Skills, Projects, Certifications, Awards,
   Publications, Languages, plus free-form custom sections. Reorder, rename, hide, delete.
@@ -153,6 +162,8 @@ src/
     ats.ts                 scoring engine, page estimator, language resources
     keywords.ts            JD term extraction, stemming, phrase matching, skill lexicon
     coach.ts               bullet analysis and safe rewrite suggestions
+    ideas.ts               role-aware example bullets and the three-step builder
+    rewrite.ts             plain English → ATS bullets: verbs, terms, metric slots
     text.ts                plain-text export and parser simulation
     exports.ts             DOCX / TXT / JSON generation
     utils.ts               dates, formatting, download helpers
@@ -172,6 +183,8 @@ scripts/
   importtest.ts            35 assertions over PDF import (5 real fixtures)
   writetest.ts             58 assertions over the summary writer
   structuretest.ts         30 assertions over the ATS skeleton
+  ideastest.ts             112 assertions over the example library and builder
+  rewritetest.ts           78 assertions over the plain-English rewriter
   fixtures/                generated PDFs: single column, two column, table, scan
 ```
 
@@ -189,12 +202,20 @@ npm run doctest    # builds a real .docx and checks the archive
 npm run importtest # parses 5 real PDFs and asserts what came out
 npm run writetest  # summary writer: facts, casing, no invention, ATS agreement
 npm run structuretest # skeleton: state detection, restore, ordering, ATS agreement
+npm run ideastest  # example bullets, tag filters, builder copy, metric guidance
+npm run rewritetest # rewriter: verbs, terms, splitting, metric slots, no invention
 ```
 
 `writetest` is the one that keeps the writer honest: it checks that every number in a
 generated summary already exists in the resume, that no option trips the ATS engine's own
 checks, that the role title is never repeated, and that thin resumes (no metrics, no
 experience, empty) degrade gracefully instead of producing filler.
+
+`rewritetest` is the same idea for the rewriter: every bullet must open with an action verb,
+carry no first-person pronoun, stay on one action per bullet, and contain no digit the input
+did not contain. It pins the sentences the rules were designed around (the lab-PC example
+above) and pins the conjugation table, so a verb the rules mishandle fails the build instead
+of shipping as "Maintainance on lab pc".
 
 `importtest` runs the parser over PDFs generated from the HTML in `scripts/fixtures/`
 (single column, two column, table-based), a PDF this app exported itself, and an

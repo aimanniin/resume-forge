@@ -8,7 +8,8 @@
  * filters actually filter, and the wizard never emits a malformed sentence.
  */
 import {
-  BULLET_RULES, TAG_LABEL, VERBS, composeBullet, detectFamily, suggestIdeas,
+  BULLET_RULES, METRIC_KINDS, RESULT_CHOICES, RESULT_LABEL, TAG_LABEL, VERBS, WIZARD_EXAMPLES,
+  WIZARD_VERBS, composeBullet, detectFamily, stripNounLead, suggestIdeas,
   type IdeaFamily, type IdeaTag, type ResultKind,
 } from '../src/lib/ideas'
 
@@ -119,6 +120,21 @@ console.log('\n[6] Guidance is present')
 check('rules exist', BULLET_RULES.length >= 3)
 check('rules mention verbs', BULLET_RULES.some((r) => /verb/i.test(r)))
 check('rules mention numbers', BULLET_RULES.some((r) => /number|metric|amount/i.test(r)))
+
+console.log('\n[7] The builder is teachable')
+check('every result type has a plain-language choice', (Object.keys(RESULT_LABEL) as ResultKind[]).every((k) => RESULT_CHOICES.some((c) => c.kind === k)))
+check('every choice carries a worked example', RESULT_CHOICES.every((c) => c.example.length > 5))
+check('numbered choices name what to measure', RESULT_CHOICES.filter((c) => c.kind !== 'none').every((c) => c.amountLabel.length > 2))
+check('metric kinds are explained with an example', METRIC_KINDS.length >= 5 && METRIC_KINDS.every((k) => k.label.length > 3 && k.example.length > 5))
+check('every family has a starting example', ALL_FAMILIES.every((f) => WIZARD_EXAMPLES[f].length > 3))
+check('wizard verbs are past tense openers', WIZARD_VERBS.every((v) => /^[A-Z]/.test(v)))
+check('noun leads are stripped', stripNounLead('Maintained', 'maintenance on lab PCs') === 'lab PCs', stripNounLead('Maintained', 'maintenance on lab PCs'))
+check(
+  'the composed bullet reads naturally',
+  composeBullet({ verb: 'Maintained', what: 'maintenance on lab PCs', result: 'none', metric: '', amount: '' }) === 'Maintained lab PCs',
+  composeBullet({ verb: 'Maintained', what: 'maintenance on lab PCs', result: 'none', metric: '', amount: '' }),
+)
+check('unrelated objects are left alone', stripNounLead('Built', 'maintenance reports') === 'maintenance reports')
 
 console.log(`\n${checks - failures}/${checks} checks passed`)
 if (failures > 0) {

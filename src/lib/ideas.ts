@@ -4,13 +4,15 @@
  * Two ways in:
  *   1. suggestIdeas() — role-aware example bullets with [brackets] for the numbers
  *      only the applicant knows.
- *   2. composeBullet() — a four-field wizard that assembles one grammatical bullet
- *      from "verb + what + result".
+ *   2. composeBullet() — a wizard that assembles one grammatical bullet from
+ *      "verb + what + result".
  *
  * Nothing here invents a fact: every suggestion is a sentence shape, and the parts
  * in [brackets] are the user's to replace. The ATS analyser already flags bullets
  * with no metric, so the placeholders nag until they are filled in.
  */
+
+import { baseOf } from './rewrite'
 
 export type IdeaFamily =
   | 'engineering' | 'data' | 'design' | 'product' | 'teaching'
@@ -224,6 +226,123 @@ export interface BulletDraft {
   amount: string
 }
 
+/** Plain-language choices for step 2 of the wizard, with a worked example each. */
+export interface ResultChoice {
+  kind: ResultKind
+  label: string
+  example: string
+  metricLabel: string
+  metricPlaceholder: string
+  amountLabel: string
+  amountPlaceholder: string
+}
+
+export const RESULT_CHOICES: ResultChoice[] = [
+  {
+    kind: 'cut',
+    label: 'Made it faster or smaller',
+    example: 'cutting report time by 40%',
+    metricLabel: 'What got better?',
+    metricPlaceholder: 'report time',
+    amountLabel: 'By how much?',
+    amountPlaceholder: '40%',
+  },
+  {
+    kind: 'raise',
+    label: 'Made it better',
+    example: 'raising uptime to 99.9%',
+    metricLabel: 'What improved?',
+    metricPlaceholder: 'uptime',
+    amountLabel: 'Now at',
+    amountPlaceholder: '99.9%',
+  },
+  {
+    kind: 'save',
+    label: 'Saved time or money',
+    example: 'saving 6 hours a week',
+    metricLabel: 'Per what?',
+    metricPlaceholder: 'a week',
+    amountLabel: 'How much?',
+    amountPlaceholder: '6 hours',
+  },
+  {
+    kind: 'reach',
+    label: 'Reached a number of people',
+    example: 'reaching 300 students',
+    metricLabel: 'Who?',
+    metricPlaceholder: 'students',
+    amountLabel: 'How many?',
+    amountPlaceholder: '300',
+  },
+  {
+    kind: 'for',
+    label: 'Delivered it for a group',
+    example: 'for 30 staff',
+    metricLabel: '',
+    metricPlaceholder: '',
+    amountLabel: 'Who or how many?',
+    amountPlaceholder: '30 staff',
+  },
+  {
+    kind: 'none',
+    label: 'No number yet',
+    example: 'leave it for later',
+    metricLabel: '',
+    metricPlaceholder: '',
+    amountLabel: '',
+    amountPlaceholder: '',
+  },
+]
+
+/** The five flavours a resume number can take. Used by the metric help panel. */
+export const METRIC_KINDS: { label: string; example: string }[] = [
+  { label: 'How many', example: '30 lab PCs, 120 tickets, 6 reports' },
+  { label: 'How often', example: 'per day, weekly, every month' },
+  { label: 'How much faster', example: '20 min → 5 min, 6 hours a week' },
+  { label: 'How much better', example: 'error rate 12% → 2%, uptime 99.9%' },
+  { label: 'How much money', example: 'RM 12,000 saved, RM 2M budget' },
+  { label: 'How many people', example: '25 students, 40 staff, 3 teams' },
+]
+
+/** A starting object for the wizard, per role family. */
+export const WIZARD_EXAMPLES: Record<IdeaFamily, string> = {
+  engineering: 'the billing service',
+  data: 'the monthly sales report',
+  design: 'the checkout flow',
+  product: 'the onboarding flow',
+  teaching: 'a 12-week networking course',
+  admin: 'lab PCs',
+  sales: 'the September campaign',
+  support: 'Tier-1 tickets',
+  finance: 'the monthly close',
+  starter: 'a personal project',
+  generic: 'the weekly process',
+}
+
+/** Verbs that suit most roles, offered as one-click chips before the free text. */
+export const WIZARD_VERBS = [
+  'Maintained', 'Built', 'Set up', 'Fixed', 'Led', 'Installed', 'Trained', 'Managed', 'Wrote', 'Cut',
+]
+
+const NOUN_OF_VERB: Record<string, string> = {
+  maintain: 'maintenance', install: 'installation', configure: 'configuration', manage: 'management',
+  migrate: 'migration', train: 'training', test: 'testing', repair: 'repair', upgrade: 'upgrade',
+  support: 'support', deploy: 'deployment', develop: 'development', implement: 'implementation',
+  deliver: 'delivery', design: 'design', plan: 'planning', report: 'reporting', schedule: 'scheduling',
+  document: 'documentation', clean: 'cleaning', audit: 'audit', review: 'review', set: 'setup',
+}
+
+/**
+ * "Maintained" + "maintenance on lab PCs" would read "Maintained maintenance on…".
+ * Drop the noun the verb already implies.
+ */
+export function stripNounLead(verb: string, what: string): string {
+  const head = verb.toLowerCase().split(/\s+/)[0]
+  const noun = NOUN_OF_VERB[head] ?? NOUN_OF_VERB[baseOf(verb) ?? '']
+  if (!noun) return what
+  return what.replace(new RegExp(`^(?:the\\s+)?${noun}s?\\s+(?:on|of|for|in)\\s+`, 'i'), '')
+}
+
 const capitalize = (value: string): string => (value ? value[0].toUpperCase() + value.slice(1) : value)
 
 const or = (value: string, fallback: string): string => value.trim() || fallback
@@ -236,7 +355,7 @@ const or = (value: string, fallback: string): string => value.trim() || fallback
  */
 export function composeBullet(draft: BulletDraft): string {
   const verb = capitalize(draft.verb.trim())
-  const what = draft.what.trim()
+  const what = stripNounLead(draft.verb.trim(), draft.what.trim())
   if (!what) return ''
 
   const metric = or(draft.metric, '[metric]')
