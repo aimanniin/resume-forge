@@ -63,6 +63,12 @@ generated locally.
   first person, buzzwords, missing numbers and length before you see it.
 
 **Editor**
+- **Ideas for a blank Experience box.** If you don't know what to write, the entry offers
+  role-aware example bullets (engineering, data, design, product, teaching, finance, support,
+  sales, admin, first job) filtered by Impact / Ownership / Quality / Team, each with a note on
+  why it works. Numbers sit in `[brackets]` so nothing is invented; the scorer flags them until
+  you fill them in. A four-field builder ("verb + what you did + result") assembles one
+  grammatical bullet when you'd rather write your own.
 - Multiple resumes per browser, with duplicate / rename / delete and JSON import-export.
 - Sections: Summary, Experience, Education, Skills, Projects, Certifications, Awards,
   Publications, Languages, plus free-form custom sections. Reorder, rename, hide, delete.

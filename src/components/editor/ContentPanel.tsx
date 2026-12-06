@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDown, ArrowUp, ChevronDown, Copy, Eye, EyeOff, Plus, Sparkles,
+  ArrowDown, ArrowUp, ChevronDown, Copy, Eye, EyeOff, Lightbulb, Plus, Sparkles,
   Trash2, Wand2, X,
 } from 'lucide-react'
 import type { Entry, Section, SectionKind } from '../../types'
@@ -10,6 +10,7 @@ import { useStore, SECTION_KIND_LABEL } from '../../store/useStore'
 import { cx } from '../../lib/utils'
 import { Field, Panel, TextArea, TextInput, Toggle } from '../ui'
 import { SummaryWriter } from './SummaryWriter'
+import { BulletIdeas } from './BulletIdeas'
 import { StructureCheck } from './StructureCheck'
 import { coreFor, isCore } from '../../lib/structure'
 
@@ -455,6 +456,7 @@ function EntryEditor({ entry, section }: { entry: Entry; section: Section }) {
     useStore()
   const labels = LABELS[section.kind] ?? LABELS.custom
   const [open, setOpen] = useState(!entry.title && !entry.organization)
+  const [ideasOpen, setIdeasOpen] = useState(false)
   const hasBullets = !['certifications', 'awards', 'education'].includes(section.kind)
 
   return (
@@ -575,6 +577,26 @@ function EntryEditor({ entry, section }: { entry: Entry; section: Section }) {
               >
                 <Plus className="h-3 w-3" /> Add bullet
               </button>
+
+              {ideasOpen && <BulletIdeas sectionId={section.id} entry={entry} onClose={() => setIdeasOpen(false)} />}
+
+              <button
+                type="button"
+                onClick={() => setIdeasOpen((v) => !v)}
+                aria-expanded={ideasOpen}
+                className={cx(
+                  'flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] transition',
+                  ideasOpen
+                    ? 'bg-blue-950/40 text-blue-200'
+                    : 'text-blue-300/70 hover:bg-blue-950/30 hover:text-blue-200',
+                )}
+              >
+                <Lightbulb className="h-3 w-3" />
+                {ideasOpen ? 'Hide ideas' : 'No idea what to write? Ideas for this role'}
+                {!ideasOpen && entry.bullets.filter((b) => b.trim()).length < 3 && (
+                  <span className="ml-auto text-[10px] text-ink-600">aim for 4–6</span>
+                )}
+              </button>
               <PasteBullets onPaste={(text) => {
                 splitBullets(text).forEach((b) => {
                   const idx = useStore.getState().active().sections
@@ -620,12 +642,23 @@ function BulletRow({
   const signals = useMemo(() => analyseBullet(value), [value])
   const rewrite = useMemo(() => suggestRewrite(value), [value])
   const flagged = signals.filter((s) => s.tone === 'warn' || s.tone === 'bad')
+  const areaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Existing and inserted bullets arrive with text already in them, so the box has
+  // to measure itself without waiting for a keystroke.
+  useEffect(() => {
+    const el = areaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight + 2}px`
+  }, [value])
 
   return (
     <div className="group rounded-md border border-ink-800 bg-ink-900/70 p-1.5 transition focus-within:border-blue-500/40">
       <div className="flex gap-1.5">
         <span className="mt-1 select-none text-[11px] text-ink-600">•</span>
         <textarea
+          ref={areaRef}
           value={value}
           rows={1}
           spellCheck
@@ -633,10 +666,10 @@ function BulletRow({
             onChange(e.target.value)
             const el = e.currentTarget
             el.style.height = 'auto'
-            el.style.height = `${el.scrollHeight}px`
+            el.style.height = `${el.scrollHeight + 2}px`
           }}
           placeholder="Led … cutting … by 40%"
-          className="min-h-[26px] flex-1 resize-none bg-transparent text-[12px] leading-relaxed text-ink-300 outline-none placeholder:text-ink-600"
+          className="min-h-[26px] flex-1 resize-none overflow-hidden bg-transparent text-[12px] leading-relaxed text-ink-300 outline-none placeholder:text-ink-600"
         />
         <div className="flex flex-none flex-col gap-0.5 opacity-0 transition group-hover:opacity-100">
           <button type="button" onClick={() => onMove(-1)} disabled={index === 0} className="rf-icon-btn h-5 w-5" title="Move up">
