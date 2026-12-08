@@ -1,6 +1,6 @@
 # Resume Forge
 
-An ATS-first résumé and CV builder that runs entirely in the browser. It aims at a
+An ATS CV builder that runs entirely in the browser. It aims at a
 specific problem: most "pretty" resume builders export documents that an Applicant
 Tracking System mangles — text inside canopies, two-column grids, icon-only contact
 details, letter-spaced headings that extract as `P R O F E S S I O N A L`. Resume Forge
