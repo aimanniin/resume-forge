@@ -8,7 +8,7 @@ import { useAiStore } from '../../store/aiStore'
 import { cx } from '../../lib/utils'
 
 /** Shared probe: run on demand, and once whenever the address or model changes. */
-function useProbe() {
+export function useProbe() {
   const settings = useAiStore()
   const [checking, setChecking] = useState(false)
 

@@ -10,7 +10,7 @@ import { useStore, SECTION_KIND_LABEL } from '../../store/useStore'
 import { cx } from '../../lib/utils'
 import { Field, Panel, TextArea, TextInput, Toggle } from '../ui'
 import { SummaryWriter } from './SummaryWriter'
-import { BulletIdeas } from './BulletIdeas'
+import { BulletIdeas, type BulletTab } from './BulletIdeas'
 import { StructureCheck } from './StructureCheck'
 import { coreFor, isCore } from '../../lib/structure'
 
@@ -456,7 +456,7 @@ function EntryEditor({ entry, section }: { entry: Entry; section: Section }) {
     useStore()
   const labels = LABELS[section.kind] ?? LABELS.custom
   const [open, setOpen] = useState(!entry.title && !entry.organization)
-  const [ideasOpen, setIdeasOpen] = useState(false)
+  const [ideasTab, setIdeasTab] = useState<BulletTab | null>(null)
   const hasBullets = !['certifications', 'awards', 'education'].includes(section.kind)
 
   return (
@@ -578,25 +578,50 @@ function EntryEditor({ entry, section }: { entry: Entry; section: Section }) {
                 <Plus className="h-3 w-3" /> Add bullet
               </button>
 
-              {ideasOpen && <BulletIdeas sectionId={section.id} entry={entry} onClose={() => setIdeasOpen(false)} />}
+              {ideasTab && (
+                <BulletIdeas
+                  key={ideasTab}
+                  initialTab={ideasTab}
+                  sectionId={section.id}
+                  entry={entry}
+                  onClose={() => setIdeasTab(null)}
+                />
+              )}
 
-              <button
-                type="button"
-                onClick={() => setIdeasOpen((v) => !v)}
-                aria-expanded={ideasOpen}
-                className={cx(
-                  'flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] transition',
-                  ideasOpen
-                    ? 'bg-blue-950/40 text-blue-200'
-                    : 'text-blue-300/70 hover:bg-blue-950/30 hover:text-blue-200',
-                )}
-              >
-                <Lightbulb className="h-3 w-3" />
-                {ideasOpen ? 'Hide ideas' : 'No idea what to write? Ideas for this role'}
-                {!ideasOpen && entry.bullets.filter((b) => b.trim()).length < 3 && (
-                  <span className="ml-auto text-[10px] text-ink-600">aim for 4–6</span>
-                )}
-              </button>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIdeasTab((v) => (v === 'ideas' ? null : 'ideas'))}
+                  aria-expanded={ideasTab === 'ideas'}
+                  className={cx(
+                    'flex flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11.5px] transition',
+                    ideasTab === 'ideas'
+                      ? 'bg-blue-950/40 text-blue-200'
+                      : 'text-blue-300/70 hover:bg-blue-950/30 hover:text-blue-200',
+                  )}
+                >
+                  <Lightbulb className="h-3 w-3 flex-none" />
+                  {ideasTab === 'ideas' ? 'Hide ideas' : 'No idea what to write?'}
+                  {ideasTab !== 'ideas' && entry.bullets.filter((b) => b.trim()).length < 3 && (
+                    <span className="ml-auto flex-none text-[10px] text-ink-600">aim for 4–6</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIdeasTab((v) => (v === 'rephrase' ? null : 'rephrase'))}
+                  aria-expanded={ideasTab === 'rephrase'}
+                  title="Describe the work in plain English and let a model on this machine write the bullets"
+                  className={cx(
+                    'flex flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11.5px] transition',
+                    ideasTab === 'rephrase'
+                      ? 'bg-emerald-950/40 text-emerald-200'
+                      : 'text-emerald-300/70 hover:bg-emerald-950/30 hover:text-emerald-200',
+                  )}
+                >
+                  <Sparkles className="h-3 w-3 flex-none" />
+                  {ideasTab === 'rephrase' ? 'Hide AI drafts' : 'Draft with AI'}
+                </button>
+              </div>
               <PasteBullets onPaste={(text) => {
                 splitBullets(text).forEach((b) => {
                   const idx = useStore.getState().active().sections

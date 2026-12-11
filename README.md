@@ -124,6 +124,10 @@ The **Rephrase** tab has a second, optional half: a local model that reads the s
 description and offers three more angles. It stays off unless a model server is running on
 your machine, and the rule-based rewriter above it remains the default.
 
+To reach it, expand any role in Professional Experience and press **Draft with AI** beside the
+bullets — that opens the Rephrase tab directly. The **AI** button in the toolbar shows whether
+a model is answering (green dot = ready) and explains where the feature lives.
+
 ```
 ollama serve                 # or launch the Ollama app
 ollama pull qwen2.5:7b       # 4.7 GB; fits in a 6 GB GPU

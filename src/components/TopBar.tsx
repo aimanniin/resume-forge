@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown, Download, FileJson, FileText, Gauge, Plus, Printer, Save,
-  Upload, Copy, Trash2, Pencil,
+  Upload, Copy, Trash2, Pencil, Sparkles,
 } from 'lucide-react'
 import { useStore } from '../store/useStore'
+import { useAiStore } from '../store/aiStore'
+import { AiSettings, useProbe } from './editor/LocalAi'
 import { analyseResume } from '../lib/ats'
 import { exportDocx, exportJson, exportPlainText, parseImportedJson } from '../lib/exports'
 import { cx, formatRelative } from '../lib/utils'
@@ -22,6 +24,9 @@ export function TopBar() {
   const [exportMenu, setExportMenu] = useState(false)
   const [pdfModal, setPdfModal] = useState(false)
   const [importPdfOpen, setImportPdfOpen] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
+  const aiStatus = useAiStore((s) => s.status)
+  useProbe()
   const [renaming, setRenaming] = useState<string | null>(null)
   const importRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -181,6 +186,27 @@ export function TopBar() {
 
         <button
           type="button"
+          onClick={() => setAiOpen(true)}
+          className="flex items-center gap-1.5 rounded-lg border border-emerald-900/60 bg-emerald-950/30 px-2.5 py-1.5 text-[11.5px] font-medium text-emerald-200 transition hover:bg-emerald-950/50"
+          title="AI: write bullets from plain English, on this machine"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span className="hidden opacity-70 sm:inline">AI</span>
+          <span
+            className={cx(
+              'h-1.5 w-1.5 rounded-full',
+              aiStatus?.state === 'ready'
+                ? 'bg-emerald-400'
+                : aiStatus
+                  ? 'bg-amber-400'
+                  : 'bg-ink-600',
+            )}
+            title={aiStatus?.state === 'ready' ? 'Model ready' : aiStatus ? 'Not answering' : 'Checking…'}
+          />
+        </button>
+
+        <button
+          type="button"
           onClick={() => setUi({ pane: ui.pane === 'ats' ? 'preview' : 'ats' })}
           className={cx(
             'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-medium transition',
@@ -304,6 +330,28 @@ export function TopBar() {
           >
             <Printer className="h-3.5 w-3.5" /> Open print dialog
           </button>
+        </div>
+      </Modal>
+
+      <Modal open={aiOpen} onClose={() => setAiOpen(false)} title="AI in this builder">
+        <div className="space-y-2.5">
+          <p className="text-[12px] leading-relaxed text-ink-400">
+            The model is not a separate screen — it lives where the writing happens. Open
+            <span className="text-ink-200"> Content → Professional Experience</span>, expand a role and press
+            <span className="text-emerald-300"> Draft with AI</span> under the bullets. Type the work in plain
+            English ("I fix lab PCs and move users to Active Directory") and it returns three bullets you can
+            add, edit or ignore.
+          </p>
+          <p className="text-[12px] leading-relaxed text-ink-400">
+            It never invents an employer, a metric or a tool: a number it makes up is flagged on the spot
+            instead of being written in, and every bullet is audited for first person, length and clichés.
+            Nothing is uploaded — the model runs on this machine.
+          </p>
+          <AiSettings />
+          <p className="text-[10.5px] text-ink-600">
+            No model yet? Install Ollama, then <code className="text-ink-400">ollama pull qwen2.5:7b</code>.
+            The card above says what is missing if it cannot reach one.
+          </p>
         </div>
       </Modal>
     </header>

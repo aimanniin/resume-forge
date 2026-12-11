@@ -30,6 +30,8 @@ const FAMILY_LABEL: Record<string, string> = {
 
 type Tab = 'ideas' | 'build' | 'rephrase'
 
+export type BulletTab = Tab
+
 const TABS: { id: Tab; label: string }[] = [
   { id: 'ideas', label: 'Examples' },
   { id: 'build', label: 'Build one' },
@@ -51,13 +53,15 @@ export function BulletIdeas({
   sectionId,
   entry,
   onClose,
+  initialTab = 'ideas',
 }: {
   sectionId: string
   entry: Entry
   onClose: () => void
+  initialTab?: Tab
 }) {
   const resume = useStore((s) => s.active())
-  const [tab, setTab] = useState<Tab>('ideas')
+  const [tab, setTab] = useState<Tab>(initialTab)
   const [tag, setTag] = useState<IdeaTag | 'all'>('all')
   const [seed, setSeed] = useState(0)
   const [added, setAdded] = useState<string | null>(null)
