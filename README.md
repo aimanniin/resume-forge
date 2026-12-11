@@ -26,7 +26,8 @@ Logs go to `.run/app.log`, the PID to `.run/app.pid`. `run.sh` refuses to start 
 port is already taken, and waits for the server to answer before reporting success.
 
 No account, no server, no upload. Resumes live in `localStorage` and exports are
-generated locally.
+generated locally. The only optional network call is to a model you run yourself — see
+[Optional: a local model](#optional-a-local-model).
 
 ---
 
@@ -117,6 +118,45 @@ generated locally.
 
 ---
 
+## Optional: a local model
+
+The **Rephrase** tab has a second, optional half: a local model that reads the same
+description and offers three more angles. It stays off unless a model server is running on
+your machine, and the rule-based rewriter above it remains the default.
+
+```
+ollama serve                 # or launch the Ollama app
+ollama pull qwen2.5:7b       # 4.7 GB; fits in a 6 GB GPU
+```
+
+Open Rephrase on any role, type what you did, press **Rewrite with the local model**. The
+card underneath reports what it found — `qwen2.5:7b is ready on this machine` — or the exact
+command that fixes it (`ollama pull …`, `ollama serve`). The gear holds the model name, the
+server address and an optional key.
+
+It speaks the OpenAI chat-completions shape to `POST /v1/chat/completions`, which Ollama
+serves on `127.0.0.1:11434`; a hosted endpoint that speaks the same shape works too. A key,
+if you set one, lives in this browser's `localStorage` only — never in the resume, an export
+or the source. Nothing is baked into the build, so the repo stays key-free.
+
+What keeps it honest:
+
+- The prompt forbids first person, invented numbers/tools/employers, clichés and markdown,
+  and caps a bullet at 24 words.
+- Every returned line is cleaned of fences, numbering and quotes, then audited: a number
+  that does not appear in what you typed is flagged inline — *"Uses 40 — you did not give
+  that number"* — and never inserted for you. First person, over-long lines and
+  "Responsible for" are flagged the same way.
+- A missing model, a blocked origin or a timeout produces a message with the fix, never a
+  silent substitute. The rule-based writer and the ATS score keep working untouched.
+- The feature is opt-in in code too: `src/lib/ai.ts` is a client and nothing else, so the
+  deterministic path is still what runs when the card is switched off.
+
+On a 6 GB laptop GPU the first request after a restart spends ~45 s loading 4.7 GB into
+VRAM (mostly on the GPU, 18% CPU offload); after that a set of three bullets took ~3 s.
+
+---
+
 ## How the score works
 
 | Category | Weight | What it measures |
@@ -204,6 +244,7 @@ npm run writetest  # summary writer: facts, casing, no invention, ATS agreement
 npm run structuretest # skeleton: state detection, restore, ordering, ATS agreement
 npm run ideastest  # example bullets, tag filters, builder copy, metric guidance
 npm run rewritetest # rewriter: verbs, terms, splitting, metric slots, no invention
+npm run aitest      # local-model client: wire format, failure messages, prompt rules, parser
 ```
 
 `writetest` is the one that keeps the writer honest: it checks that every number in a
@@ -216,6 +257,13 @@ carry no first-person pronoun, stay on one action per bullet, and contain no dig
 did not contain. It pins the sentences the rules were designed around (the lab-PC example
 above) and pins the conjugation table, so a verb the rules mishandle fails the build instead
 of shipping as "Maintainance on lab pc".
+
+`aitest` is the same discipline applied to the optional model, and needs neither a model nor
+a network: `fetch` is injected, so it asserts the request body actually sent, that a missing
+model 404 becomes "run `ollama pull …`", that a refused connection becomes an origin-flag hint,
+that a 45-second model load becomes a timeout with a fix, and that the parser flags an invented
+number while keeping one the user supplied (including `1,200` ≡ `1200`). A refusal like "I'm
+sorry, I can't help" is a failed answer, not a bullet.
 
 `importtest` runs the parser over PDFs generated from the HTML in `scripts/fixtures/`
 (single column, two column, table-based), a PDF this app exported itself, and an
@@ -248,3 +296,8 @@ and every bullet on the correct page, with no glyph-spacing artefacts.
 - The summary writer is rule-based, not a language model. It composes sentences from your
   own facts, so it is fast, offline and incapable of fabricating an achievement — but it
   will not paraphrase like ChatGPT either. Treat its output as a strong first draft.
+- The optional local model is a general 7B model, not a résumé writer: it occasionally
+  ignores the 24-word cap or repeats a verb from the line above, and it is only as good as
+  the sentence you give it. Its output is a draft like everything else here — which is why
+  the invented-number guard and the ATS score apply to it in full. Speed depends entirely on
+  your GPU: 3 s a set here, minutes on CPU.

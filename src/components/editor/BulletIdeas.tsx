@@ -7,6 +7,8 @@ import {
 } from '../../lib/ideas'
 import { rewriteBullets, insertMetric, type RewriteResult } from '../../lib/rewrite'
 import { rankedSkills } from '../../lib/write'
+import type { BulletContext } from '../../lib/ai'
+import { AiRephrase, AiSettings } from './LocalAi'
 import { useStore } from '../../store/useStore'
 import { cx } from '../../lib/utils'
 
@@ -177,7 +179,12 @@ export function BulletIdeas({
       )}
 
       {tab === 'build' && <BuildOne family={family} onAdd={add} />}
-      {tab === 'rephrase' && <Rephrase onAdd={add} />}
+      {tab === 'rephrase' && (
+        <Rephrase
+          onAdd={add}
+          context={{ role: entry.title, org: entry.organization, skills }}
+        />
+      )}
 
       {added && (
         <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-900/40 bg-emerald-950/20 px-2 py-1.5">
@@ -414,7 +421,7 @@ function BuildOne({ family, onAdd }: { family: IdeaFamily; onAdd: (text: string)
 
 /* ------------------------------------------------------------------ */
 
-function Rephrase({ onAdd }: { onAdd: (text: string) => void }) {
+function Rephrase({ onAdd, context }: { onAdd: (text: string) => void; context: BulletContext }) {
   const [input, setInput] = useState('')
   const [result, setResult] = useState<RewriteResult | null>(null)
   const [drafts, setDrafts] = useState<string[]>([])
@@ -568,6 +575,9 @@ function Rephrase({ onAdd }: { onAdd: (text: string) => void }) {
           )}
         </div>
       )}
+
+      <AiRephrase input={input} context={context} onAdd={onAdd} />
+      <AiSettings />
     </div>
   )
 }
