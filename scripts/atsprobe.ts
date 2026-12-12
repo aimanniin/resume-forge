@@ -92,6 +92,19 @@ console.log('\n### isActionVerb')
 for (const w of ['Awarded', 'Certified', 'Skilled', 'Experienced', 'Interested', 'Based', 'Embedded', 'Reduced', 'Wrote', 'Used', 'Raised', 'Migrated', 'Skilled'])
   console.log(`  ${w}: ${isActionVerb(w)}`)
 
+// Discrimination matrix: short past-tense verbs must pass, -ed adjectives must not.
+{
+  const verbs = ['Fixed', 'Saved', 'Coded', 'Moved', 'Filed', 'Tested', 'Shipped', 'Logged', 'Served',
+    'Raised', 'Reduced', 'Migrated', 'Refactored', 'Built', 'Led', 'Maintained', 'Used', 'Re-led']
+  const adjectives = ['Skilled', 'Experienced', 'Based', 'Certified', 'Talented', 'Detailed',
+    'Dedicated', 'Motivated', 'Qualified', 'Passionate', 'Proficient', 'Interested', 'Oriented',
+    'Seasoned', 'Rounded', 'Groomed', 'Well-rounded', 'Self-taught', 'Red', 'Speed']
+  const bad = [...verbs.filter((w) => !isActionVerb(w)), ...adjectives.filter((w) => isActionVerb(w))]
+  console.log(`\n### verb/adjective matrix: ${verbs.length + adjectives.length - bad.length}/`
+    + `${verbs.length + adjectives.length} correct${bad.length ? ' — wrong: ' + bad.join(', ') : ''}`)
+  if (bad.length) (globalThis as { process?: { exitCode: number } }).process!.exitCode = 1
+}
+
 console.log('\n### isQuantified')
 for (const s of [
   'Cut first paint by 38%',

@@ -167,6 +167,7 @@ const ED_NOT_VERB = new Set([
   'based', 'skilled', 'experienced', 'interested', 'certified', 'qualified', 'talented', 'dedicated',
   'motivated', 'oriented', 'related', 'detailed', 'embedded', 'acquainted', 'accustomed', 'versed',
   'proficient', 'versed', 'familiarised', 'exposed', 'blessed', 'aged', 'red', 'need', 'seed', 'speed',
+  'passionate', 'seasoned', 'rounded', 'groomed', 'wellrounded', 'selftaught', 'driven',
 ])
 
 export function isActionVerb(word: string): boolean {
@@ -178,12 +179,12 @@ export function isActionVerb(word: string): boolean {
   if (stripped !== w && ACTION_VERBS.has(stripped)) return true
   const stemmed = w.replace(/(ed|ing|s)$/, '')
   if (stemmed.length >= 3 && ACTION_VERBS.has(stemmed)) return true
-  // Regular past tense ("Raised", "Migrated", "Refactored"): the stem must be
-  // at least four letters and readable, which keeps "Skilled" out and the list
-  // above covers the rest.
-  if (w.endsWith('ed') && w.length >= 6) {
+  // Regular past tense ("Fixed", "Saved", "Migrated", "Refactored"). Length is a
+  // bad test on its own — "Fixed" and "Saved" are as short as "Skilled" — so the
+  // blocklist above carries the exclusion and the stem only has to be readable.
+  if (w.endsWith('ed') && w.length >= 4) {
     const stem = w.slice(0, -2)
-    if (stem.length >= 4 && /[aeiouy]/.test(stem) && !/[^aeiou]{4}/.test(stem)) return true
+    if (stem.length >= 2 && /[aeiouy]/.test(stem) && !/[^aeiou]{4}/.test(stem)) return true
   }
   return false
 }
