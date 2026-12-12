@@ -7,6 +7,7 @@ import {
 } from '../../lib/ideas'
 import { rewriteBullets, insertMetric, type RewriteResult } from '../../lib/rewrite'
 import { rankedSkills } from '../../lib/write'
+import { analyseResume } from '../../lib/ats'
 import type { BulletContext } from '../../lib/ai'
 import { AiRephrase, AiSettings } from './LocalAi'
 import { useStore } from '../../store/useStore'
@@ -186,7 +187,14 @@ export function BulletIdeas({
       {tab === 'rephrase' && (
         <Rephrase
           onAdd={add}
-          context={{ role: entry.title, org: entry.organization, skills }}
+          context={{
+            role: entry.title,
+            org: entry.organization,
+            level: resume.target.level,
+            skills,
+            keywords: analyseResume(resume).keywords.required.slice(0, 8).map((k) => k.term),
+            siblings: entry.bullets.filter((b) => b.trim()),
+          }}
         />
       )}
 

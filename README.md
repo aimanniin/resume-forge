@@ -155,6 +155,19 @@ a model running, writes a plain-text ad for that role — one-line opener, *What
 your history: the fit score runs on it exactly as it would on a pasted ad, so you can see
 what the level asks for before you apply — and edit or replace it with the real ad.
 
+**Fix it, with the model reading the resume.** ATS check → **Fix it** lists the repairs ranked by
+what they cost, each worth points measured by re-scoring. **Read it for me** has the model write
+one instruction per repair: the area and the quoted line come from the fix list, not from the
+model, so advice cannot drift onto a line that is not on the resume. The panel shows the quoted
+line under each instruction.
+
+**Add a number.** A bullet with no figure is the one thing no model can fix honestly, because it
+would have to invent the figure. So the model asks instead — one question, such as *How many
+payments did you process?* — and the answer you type is the fact; the rewrite is then held to it,
+and a number that is neither on the line nor in your answer is still rejected. In the test above,
+`Maintained the payments checkout` became `Maintained checkout processing for 12,000 monthly
+payments across 4 markets`, and bullets with a metric went 57% → 71%.
+
 It speaks the OpenAI chat-completions shape to `POST /v1/chat/completions`, which Ollama
 serves on `127.0.0.1:11434`; a hosted endpoint that speaks the same shape works too. A key,
 if you set one, lives in this browser's `localStorage` only — never in the resume, an export

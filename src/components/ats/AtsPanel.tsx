@@ -16,8 +16,9 @@ import { useStore } from '../../store/useStore'
 import { coreStatus } from '../../lib/structure'
 import { cx } from '../../lib/utils'
 import { Badge, Segmented, TextArea, TextInput } from '../ui'
+import { Repair } from './Repair'
 
-type Tab = 'overview' | 'match' | 'parse'
+type Tab = 'overview' | 'fix' | 'match' | 'parse'
 
 export function AtsPanel() {
   const resume = useStore((s) => s.active())
@@ -48,6 +49,7 @@ export function AtsPanel() {
             onChange={setTab}
             options={[
               { value: 'overview', label: 'Overview' },
+              { value: 'fix', label: 'Fix it' },
               { value: 'match', label: resume.target.jobDescription ? 'Job match' : 'Job match ·' },
               { value: 'parse', label: 'Parse view' },
             ]}
@@ -73,6 +75,7 @@ export function AtsPanel() {
         {tab === 'overview' && (
           <Overview resume={resume} result={result} openSection={openSection} onOpenMatch={() => setTab('match')} />
         )}
+        {tab === 'fix' && <Repair resume={resume} result={result} />}
         {tab === 'match' && <JobMatch resume={resume} result={result} />}
         {tab === 'parse' && <ParseView resume={resume} />}
       </div>

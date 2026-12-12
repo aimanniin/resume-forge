@@ -13,6 +13,9 @@
  * `scripts/aitest.ts` can assert them without a model installed.
  */
 
+import { BUZZWORDS,
+  PRONOUN_RE, QUANTIFIED_RE, startsWithActionVerb, WEAK_OPENERS } from './ats'
+
 export type AiFetch = (url: string, init?: RequestInit) => Promise<Response>
 
 export interface AiSettings {
@@ -299,7 +302,12 @@ export async function chat(opts: ChatOptions): Promise<string> {
 export interface BulletContext {
   role?: string
   org?: string
+  level?: string
   skills?: string[]
+  /** Terms the target ad asks for — used to aim a bullet, never to justify a claim. */
+  keywords?: string[]
+  /** Bullets already on the same role, so the model does not repeat them. */
+  siblings?: string[]
 }
 
 /** Local models need the constraints spelled out; every line here earns its place. */
@@ -331,7 +339,16 @@ export function bulletPrompt(input: string, ctx: BulletContext = {}): { system: 
   const facts: string[] = []
   if (ctx.role?.trim()) facts.push(`Job title: ${ctx.role.trim()}`)
   if (ctx.org?.trim()) facts.push(`Employer: ${ctx.org.trim()}`)
+  if (ctx.level?.trim()) facts.push(`Seniority: ${ctx.level.trim()}`)
   if (ctx.skills?.length) facts.push(`Skills already on my resume: ${ctx.skills.slice(0, 8).join(', ')}`)
+  if (ctx.keywords?.length) {
+    facts.push(
+      `The job ad asks for: ${ctx.keywords.slice(0, 8).join(', ')}. Use one of these only if the description below already shows that work.`,
+    )
+  }
+  if (ctx.siblings?.length) {
+    facts.push(`Already on this role (say something new):\n${ctx.siblings.slice(0, 5).map((s) => `- ${s}`).join('\n')}`)
+  }
 
   return {
     system: BULLET_RULES,
@@ -364,8 +381,29 @@ export async function aiBullets(
   opts: { settings: AiSettings; fetchImpl?: AiFetch; signal?: AbortSignal; timeoutMs?: number },
 ): Promise<AiBullet[]> {
   const { system, user } = bulletPrompt(input, ctx)
+  const source = clipInput(input)
   const raw = await chat({ ...opts, system, user })
-  const bullets = parseBullets(raw, clipInput(input))
+  let bullets = parseBullets(raw, source)
+
+  /*
+   * Grade what came back before it reaches the page. A bullet that names a
+   * number the user never typed, or drifts into first person, is not offered;
+   * if that empties the list the model gets one more try with the reason.
+   */
+  const graded = bullets.filter((b) => gradeBullet(b.text, source, ctx.keywords).fails.length === 0)
+  if (graded.length && graded.length < bullets.length) bullets = graded
+  if (!graded.length && bullets.length) {
+    const reason = bullets
+      .flatMap((b) => gradeBullet(b.text, source, ctx.keywords).fails.map((f) => `${b.text.slice(0, 40)}… — ${f}`))
+      .slice(0, 3)
+      .join('\n')
+    const retry = await chat({
+      ...opts,
+      system,
+      user: `${user}\n\nThe last attempt was rejected: ${reason}\nFix those problems and write 3 bullets again, one per line.`,
+    })
+    bullets = parseBullets(retry, source)
+  }
   if (bullets.length === 0) {
     throw new AiError('error', 'The model answered, but not with bullets. Try rephrasing your description as one sentence.')
   }
@@ -539,4 +577,380 @@ export function parseBullets(raw: string, source: string): AiBullet[] {
   }
 
   return out
+}
+
+/* ------------------------------ the repairer ------------------------------ */
+
+/**
+ * The repairer is the one place the model is asked to improve a bullet that is
+ * already on the page. It is held to the same rules the score uses, and its
+ * answer is *graded* rather than trusted: `gradeBullet` scores each rewrite
+ * against the checks that cost points, an invented number or a first-person
+ * pronoun disqualifies a line outright, and a failed round is sent back to the
+ * model once with the exact reasons.
+ */
+
+export interface RepairContext {
+  role?: string
+  org?: string
+  level?: string
+  /** Terms the job ad asks for. */
+  keywords?: string[]
+  /** The other bullets on the same entry, so a rewrite does not repeat them. */
+  siblings?: string[]
+  /** What the check said was wrong. */
+  problems?: string[]
+  /** Facts the user just supplied (a number, a scale). Used verbatim, and allowed through the guard. */
+  facts?: string
+}
+
+const REPAIR_RULES = [
+  'You repair one resume bullet so that it passes an applicant tracking system check.',
+  'You are given the bullet, why it failed, and the terms the job ad asks for. Rewrite the bullet.',
+  'Rules you must satisfy:',
+  '1. Start with a strong past-tense action verb.',
+  '2. One sentence, 10 to 24 words.',
+  '3. No first person: never I, my, me, we, us, our.',
+  '4. Keep every number, tool and employer that is already in the bullet. Never add a number, tool, client or outcome that is not already there.',
+  '5. No "Responsible for", no "Helped with", no buzzwords: results-driven, team player, detail-oriented, go-getter, passionate, dynamic.',
+  '6. Say what the person did and what changed, in that order.',
+  '7. Plain text, one line: no markdown, no quotes, no numbering, no preamble.',
+  '8. Answer with exactly 3 rewrites, one per line.',
+].join('\n')
+
+const REPAIR_SUMMARY_RULES = [
+  'You repair a resume summary so that it passes an applicant tracking system check.',
+  'You are given the summary, why it failed, and the terms the job ad asks for. Rewrite the summary.',
+  'Rules you must satisfy:',
+  '1. Two to three sentences, 180 to 420 characters, one paragraph on a single line.',
+  '2. No first person: never I, my, me, we, us, our.',
+  '3. Use only the job titles, tools and numbers already present in the summary or in the roles given to you. Never add a number, employer or outcome that is not there.',
+  '4. No buzzwords: results-driven, team player, detail-oriented, go-getter, passionate, dynamic.',
+  '5. Plain text: no markdown, no quotes, no labels, no preamble.',
+  '6. Answer with exactly 3 rewrites, one per line.',
+].join('\n')
+
+export function repairPrompt(
+  text: string, ctx: RepairContext = {}, kind: 'bullet' | 'summary' = 'bullet',
+): { system: string; user: string } {
+  const facts: string[] = []
+  if (ctx.role?.trim()) facts.push(`Job title applied for: ${ctx.role.trim()}`)
+  if (ctx.level?.trim()) facts.push(`Level: ${ctx.level.trim()}`)
+  if (ctx.org?.trim()) facts.push(`Employer on the entry: ${ctx.org.trim()}`)
+  if (ctx.keywords?.length) {
+    facts.push(`Terms the job ad asks for (use one only if this bullet already supports it): ${ctx.keywords.slice(0, 10).join(', ')}`)
+  }
+  if (ctx.siblings?.length) {
+    facts.push(`Other bullets on the same role (do not repeat them):\n${ctx.siblings.slice(0, 5).map((s) => `- ${s}`).join('\n')}`)
+  }
+  if (ctx.problems?.length) facts.push(`Why it failed the check:\n${ctx.problems.map((p) => `- ${p}`).join('\n')}`)
+  if (ctx.facts?.trim()) {
+    facts.push(
+      `What the user just told you (use these figures exactly, and invent no others):\n${ctx.facts.trim().slice(0, 300)}`,
+    )
+  }
+
+  return {
+    system: kind === 'bullet' ? REPAIR_RULES : REPAIR_SUMMARY_RULES,
+    user: [
+      ...(facts.length ? [`Context:\n${facts.join('\n')}`, ''] : []),
+      kind === 'bullet' ? 'The bullet:' : 'The summary:',
+      clipInput(text),
+      '',
+      'Write the 3 rewrites now, one per line.',
+    ].join('\n'),
+  }
+}
+
+export interface RepairPick {
+  text: string
+  score: number
+  /** Reasons this line loses points; empty means it clears every check. */
+  fails: string[]
+}
+
+/** Clean, de-duplicated candidate lines from a model answer. */
+export function repairLines(raw: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const line of raw.split(/\r?\n/)) {
+    const text = cleanLine(line)
+    if (!text || text.length < 20) continue
+    if (PREAMBLE.test(text) && text.length < 60) continue
+    if (REFUSAL.test(text)) continue
+    if (/[:]$/.test(text) && text.split(/\s+/).length < 8) continue
+    if (!/[a-z]/i.test(text)) continue
+    const key = text.toLowerCase().replace(/[^a-z0-9 ]/g, '')
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(text)
+    if (out.length >= 4) break
+  }
+  return out
+}
+
+/**
+ * Scores one rewrite against the checks the ATS charges points for. A number
+ * the original never had is disqualifying — the whole promise of the app is
+ * that nothing it writes can be traced to a line the user typed.
+ */
+export function gradeBullet(text: string, source: string, keywords: string[] = []): RepairPick {
+  const fails: string[] = []
+  const invented = inventedNumbers(text, source)
+  if (invented.length) {
+    return { text, score: -100, fails: [`adds ${invented.join(', ')} which you never gave`] }
+  }
+
+  let score = 10
+  const words = text.split(/\s+/).filter(Boolean).length
+  if (!startsWithActionVerb(text)) {
+    fails.push('does not start with an action verb')
+    score -= 4
+  }
+  if (PRONOUN_RE.test(text)) {
+    fails.push('uses first person')
+    score -= 4
+  }
+  if (words > 26 || words < 8) {
+    fails.push(`is ${words} words, outside 10–24`)
+    score -= 2
+  }
+  const given = new Set(numbersIn(source))
+  if (given.size && ![...given].every((n) => numbersIn(text).includes(n))) {
+    fails.push('drops a number that was already there')
+    score -= 3
+  }
+  if (!given.size && QUANTIFIED_RE.test(text)) {
+    // The source had no number and the rewrite has none either: neutral, but a
+    // bullet that keeps its metric is worth more, so this branch only guards
+    // against model-authored numbers (already caught above).
+    score += 0
+  }
+  const lowered = text.toLowerCase()
+  if (BUZZWORDS.some((w) => lowered.includes(w))) {
+    fails.push('keeps a buzzword')
+    score -= 2
+  }
+  if (WEAK_OPENERS.some((w) => lowered.includes(w))) {
+    fails.push('still sounds like a duty')
+    score -= 2
+  }
+  if (text.length > 300) {
+    fails.push('is too long for one line')
+    score -= 2
+  }
+  const gained = keywords.filter(
+    (k) => k.length > 2 && lowered.includes(k.toLowerCase()) && !source.toLowerCase().includes(k.toLowerCase()),
+  )
+  score += Math.min(4, gained.length * 2)
+  if (given.size && QUANTIFIED_RE.test(text)) score += 1
+
+  return { text, score, fails }
+}
+
+/** Highest-scoring line that carries no disqualifying failure. */
+export function pickBest(candidates: string[], source: string, keywords: string[] = []): RepairPick | null {
+  const graded = candidates
+    .map((text) => gradeBullet(text, source, keywords))
+    .filter((pick) => !pick.fails.some((f) => f.startsWith('adds ')))
+    .sort((a, b) => b.score - a.score)
+  return graded[0] ?? null
+}
+
+export interface RepairResult {
+  text: string
+  /** 1 when the first answer was good enough. */
+  attempts: number
+  /** Anything still imperfect, shown to the user rather than hidden. */
+  fails: string[]
+}
+
+/**
+ * Ask, grade, and — when every rewrite still breaks a soft rule — ask again and
+ * name the failure. One retry is the price/quality point on a 4B local model.
+ */
+export async function aiRepair(
+  text: string,
+  ctx: RepairContext,
+  opts: { settings: AiSettings; fetchImpl?: AiFetch; signal?: AbortSignal; timeoutMs?: number; kind?: 'bullet' | 'summary' },
+): Promise<RepairResult> {
+  const kind = opts.kind ?? 'bullet'
+  const source = clipInput(text)
+  const guard = ctx.facts ? `${source} ${ctx.facts.slice(0, 200)}` : source
+  const { system, user } = repairPrompt(text, ctx, kind)
+  const first = await chat({ ...opts, system, user })
+  const best = pickBest(repairLines(first), guard, ctx.keywords)
+  if (best && best.fails.length === 0) return { text: best.text, attempts: 1, fails: [] }
+
+  const reason = best ? best.fails.join('; ') : 'no usable line came back'
+  const second = await chat({
+    ...opts,
+    system,
+    user: `${user}\n\nYour last answer was rejected: ${reason}. Answer again with 3 rewrites that fix that.`,
+  })
+  const retry = pickBest(repairLines(second), guard, ctx.keywords)
+  const winner = retry && (!best || retry.score > best.score) ? retry : best
+  if (!winner) throw new AiError('error', 'The model answered, but not with a usable rewrite. Try again, or fix the bullet by hand.')
+  return { text: winner.text, attempts: 2, fails: winner.fails }
+}
+
+/** One question whose answer would give a bullet a number it can honestly show. */
+export async function aiQuestion(
+  text: string,
+  ctx: RepairContext = {},
+  opts: { settings: AiSettings; fetchImpl?: AiFetch; signal?: AbortSignal; timeoutMs?: number } = { settings: AI_DEFAULTS },
+): Promise<string> {
+  const role = ctx.role?.trim()
+  const raw = await chat({
+    ...opts,
+    system: [
+      'You ask one question at a time, and nothing else.',
+      'The user wrote a resume line with no measurable result. Ask for the single fact that would let that line show a number.',
+      'Ask for one number: how many, how much, how long, how often, or by how much.',
+      'Ask about what they actually did. Never suggest a figure, never guess, never ask two things.',
+      'One sentence, under 14 words, ends with a question mark, second person.',
+      ...(role ? [`The role applied for is ${role}.`] : []),
+    ].join('\n'),
+    user: `The line:\n${clipInput(text)}\n\nAsk the question now.`,
+  })
+  const line = cleanLine(raw).replace(/^[-•*\d.\s]+/, '')
+  const question = (line.match(/^[^?]{8,90}\?/) ?? [])[0]
+  if (!question) throw new AiError('error', 'The model answered, but not with a question. Try again.')
+  return question.trim()
+}
+
+/* ------------------------------- the advice ------------------------------ */
+
+export interface Advice {
+  area: string
+  fix: string
+  /** The words from the resume this advice is about; empty when it quoted nothing. */
+  quote?: string
+}
+
+export interface AdviceInput {
+  score: number
+  role?: string
+  /** The ranked repair list, already in plain words. */
+  plan: string[]
+  /** Terms the ad asks for that the resume never uses. */
+  missing?: string[]
+  /** Terms both sides use. */
+  matched?: string[]
+  /** The resume itself, flattened to plain text, so the advice can quote it. */
+  body?: string
+  /** The ranked repairs. The model writes one instruction per item; the label and text come from here. */
+  items?: AdviceItem[]
+}
+
+export interface AdviceItem {
+  /** What kind of problem: Numbers, Wording, Structure, Keywords, Summary. */
+  label: string
+  /** The line on the resume this is about. */
+  text: string
+  /** Points it is worth, measured by re-scoring. */
+  gain: number
+}
+
+const ADVICE_RULES = [
+  'You are an ATS reviewer reading a resume before an employer sees it.',
+  'You are given the score, the target role, what the automated checks flagged, and the job-ad terms matched or missing.',
+  'You are given numbered items, already ordered by how much they cost. Write one instruction for each, in that order.',
+  'Do not skip an item, do not add items, do not reorder.',
+  'Bullets are where the evidence lives: never advise removing a tool, a technology or a number from a bullet. Fix how it is said, or add what is missing.',
+  'The instruction is under 20 words, names the concrete thing to write, and must not ask for anything the resume cannot prove.',
+  'Give the instruction only. Do not restate the resume line, and do not invent an area name.',
+  'Never suggest inventing a metric, a tool, an employer or a title.',
+  'Do not repeat the shape of these instructions back as advice. Advise this resume only.',
+  'Format each line exactly as: 1: instruction',
+  'Plain text, one per line, no preamble, no closing sentence.',
+].join('\n')
+
+export function advicePrompt(input: AdviceInput): { system: string; user: string } {
+  return {
+    system: ADVICE_RULES,
+    user: [
+      `Score: ${input.score}/100`,
+      input.role?.trim() ? `Target role: ${input.role.trim()}` : '',
+      input.matched?.length ? `Job-ad terms already used: ${input.matched.slice(0, 12).join(', ')}` : '',
+      input.missing?.length ? `Job-ad terms missing: ${input.missing.slice(0, 12).join(', ')}` : '',
+      'The resume, as the parser reads it:',
+      (input.body ?? '').slice(0, 1600) || '(no text given)',
+      '',
+      'What the checks flagged, worst first:',
+      ...(input.items ?? []).slice(0, 6).map((it, i) => `${i + 1}. [${it.label}, ${it.gain > 0 ? '+' : ''}${it.gain} pts] ${it.text}`),
+      ...(input.items?.length ? [] : input.plan.slice(0, 10).map((p) => `- ${p}`)),
+      '',
+      'Write one instruction for each item above, numbered 1, 2, 3 in the same order.',
+    ].filter(Boolean).join('\n'),
+  }
+}
+
+/** Lenient on shape, strict on content: a line without "area: fix" is dropped. */
+export function parseAdvice(raw: string, items: AdviceItem[] = []): Advice[] {
+  const out: Advice[] = []
+  const seen = new Set<number>()
+  for (const line of raw.split(/\r?\n/)) {
+    const first = cleanLine(line)
+    if (!first || REFUSAL.test(first)) continue
+    const numbered = /^(?:item\s*)?(\d{1,2})\s*[.):–-]\s*(.{8,})/i.exec(first)
+    if (numbered && items.length) {
+      const idx = Number(numbered[1]) - 1
+      const item = items[idx]
+      if (!item || seen.has(idx)) continue
+      seen.add(idx)
+      const fix = numbered[2].replace(/^[\s"']+|[\s"']+$/g, '').replace(/\.$/, '')
+      out.push({ area: item.label, fix, quote: item.text })
+      if (out.length >= 3) break
+      continue
+    }
+    /* Older shape, for a model that ignores the numbering: "Area: instruction". */
+    const text = first.replace(/^\d+[.)]\s*/, '')
+    const match = /^([A-Za-z][A-Za-z /&-]{1,28}):\s*(.{12,})/.exec(text)
+    if (!match) continue
+    const area = match[1].trim()
+    const fix = match[2].trim().replace(/\.$/, '')
+    const quoted = /[""']([^""']{4,})[""']/.exec(fix)
+    const key = `${area.toLowerCase()}|${(quoted?.[1] ?? '').toLowerCase()}`
+    if (out.some((a) => `${a.area.toLowerCase()}|${(a.quote ?? '').toLowerCase()}` === key)) continue
+    out.push({ area, fix: fix.replace(/\s*[—–-]\s*[""'][^""']{4,}[""'].*$/, '').trim(), quote: quoted?.[1] })
+    if (out.length >= 3) break
+  }
+  return out
+}
+
+export async function aiAdvice(
+  input: AdviceInput,
+  opts: { settings: AiSettings; fetchImpl?: AiFetch; signal?: AbortSignal; timeoutMs?: number },
+): Promise<Advice[]> {
+  const { system, user } = advicePrompt(input)
+  const items = input.items ?? []
+  const raw = await chat({ ...opts, system, user })
+  let advice = parseAdvice(raw, items)
+
+  /* Numbered answers are already anchored to a resume line — nothing to check. */
+  if (items.length && advice.length) return advice.slice(0, 3)
+
+  /*
+   * Advice has to point at something that is actually on the resume. A line
+   * whose quote is not in the text is the model freelancing, so it is dropped
+   * — and if that empties the list the model gets one more try with the reason.
+   */
+  const body = (input.body ?? '').toLowerCase()
+  const grounded = (list: Advice[]) =>
+    list.filter((a) => (a.quote ?? '').trim().length >= 4 && body.includes(a.quote!.trim().toLowerCase().slice(0, 60)))
+
+  let kept = grounded(advice)
+  if (!kept.length && advice.length) {
+    const retry = await chat({
+      ...opts,
+      system,
+      user: `${user}\n\nYour last answer did not quote the resume, so it was thrown away. Quote the exact words from the resume for each line.`,
+    })
+    advice = parseAdvice(retry, items)
+    kept = grounded(advice)
+  }
+  const final = kept.length ? kept : advice.filter((a) => !a.quote)
+  if (!final.length) throw new AiError('error', 'The model answered, but not in the form asked for. Try again.')
+  return final.slice(0, 3)
 }

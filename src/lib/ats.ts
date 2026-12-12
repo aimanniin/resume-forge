@@ -36,13 +36,13 @@ export const ACTION_VERBS = new Set(
     .filter(Boolean),
 )
 
-const WEAK_OPENERS = [
+export const WEAK_OPENERS = [
   'responsible for', 'duties included', 'duties:', 'worked on', 'worked with', 'helped', 'helped with',
   'assisted', 'assisted in', 'assisted with', 'participated in', 'involved in', 'was tasked with',
   'tasked with', 'in charge of', 'involved', 'exposure to', 'familiar with', 'part of a team',
 ]
 
-const BUZZWORDS = [
+export const BUZZWORDS = [
   'team player', 'hard worker', 'hard-working', 'detail-oriented', 'detail oriented', 'results-driven',
   'results driven', 'go-getter', 'self-starter', 'self starter', 'think outside the box', 'synergy',
   'dynamic', 'proactive', 'passionate', 'excellent communication skills', 'proven track record',
@@ -75,7 +75,7 @@ const TYPOS: Record<string, string> = {
   usefull: 'useful', wierd: 'weird', withing: 'within', yeras: 'years', languges: 'languages',
 }
 
-const PRONOUN_RE = /\b(i|me|my|mine|myself|we|our|ours)\b/i
+export const PRONOUN_RE = /\b(i|me|my|mine|myself|we|our|ours)\b/i
 const SOFT_SKILLS = new Set([
   'communication', 'teamwork', 'leadership', 'problem solving', 'problem-solving', 'time management',
   'hard working', 'hardworking', 'adaptability', 'creativity', 'critical thinking', 'interpersonal',
@@ -111,7 +111,7 @@ function summaryText(resume: Resume): string {
   return (s.entries[0]?.bullets ?? []).join(' ').trim()
 }
 
-const QUANTIFIED_RE = /(\d|%|\$|RM|USD|€|£|#\s*\d)/
+export const QUANTIFIED_RE = /(\d|%|\$|RM|USD|€|£|#\s*\d)/
 
 /**
  * True when a bullet opener reads as a past-tense action verb.
@@ -131,7 +131,7 @@ export function isActionVerb(word: string): boolean {
   return false
 }
 
-function startsWithActionVerb(text: string): boolean {
+export function startsWithActionVerb(text: string): boolean {
   const first = text.replace(/^[-•*·\s]+/, '').split(/[\s,]/)[0] ?? ''
   return isActionVerb(first)
 }

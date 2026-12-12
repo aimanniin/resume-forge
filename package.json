@@ -12,12 +12,13 @@
     "selftest": "esbuild scripts/selftest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/selftest.mjs && node node_modules/.cache/selftest.mjs",
     "doctest": "esbuild scripts/doctest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/doctest.mjs && node node_modules/.cache/doctest.mjs",
     "importtest": "esbuild scripts/importtest.ts --bundle --platform=node --format=esm --external:pdfjs-dist --log-level=warning --outfile=node_modules/.cache/importtest.mjs && node node_modules/.cache/importtest.mjs",
-    "test": "npm run selftest && npm run structuretest && npm run doctest && npm run importtest && npm run writetest && npm run ideastest && npm run rewritetest && npm run aitest",
+    "test": "npm run selftest && npm run structuretest && npm run doctest && npm run importtest && npm run writetest && npm run ideastest && npm run rewritetest && npm run aitest && npm run repairtest",
     "writetest": "esbuild scripts/writetest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/writetest.mjs && node node_modules/.cache/writetest.mjs",
     "structuretest": "esbuild scripts/structuretest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/structuretest.mjs && node node_modules/.cache/structuretest.mjs",
     "ideastest": "esbuild scripts/ideastest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ideastest.mjs && node node_modules/.cache/ideastest.mjs",
     "rewritetest": "esbuild scripts/rewritetest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/rewritetest.mjs && node node_modules/.cache/rewritetest.mjs",
-    "aitest": "esbuild scripts/aitest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/aitest.mjs && node node_modules/.cache/aitest.mjs"
+    "aitest": "esbuild scripts/aitest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/aitest.mjs && node node_modules/.cache/aitest.mjs",
+    "repairtest": "esbuild scripts/repairtest.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/repairtest.mjs && node node_modules/.cache/repairtest.mjs"
   },
   "dependencies": {
     "docx": "^9.0.2",

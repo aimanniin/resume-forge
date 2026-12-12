@@ -36,7 +36,7 @@ const GERUND_MAP: Record<string, string> = {
   collaborating: 'collaborated', partnering: 'partnered', supporting_doc: 'supported',
 }
 
-function pastTense(word: string): string | null {
+export function pastTense(word: string): string | null {
   const w = word.toLowerCase()
   if (GERUND_MAP[w]) return GERUND_MAP[w]
   if (!w.endsWith('ing') || w.length < 5) return null
