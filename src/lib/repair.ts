@@ -535,10 +535,12 @@ export function buildFixes(resume: Resume, result: AtsResult): Fix[] {
 }
 
 /** The line above the list, e.g. "4 of 9 can be fixed with wording · about +12 points". */
-export function planLine(fixes: Fix[]): string {
+export function planLine(fixes: Fix[], after?: number): string {
   const auto = fixes.filter((f) => f.auto)
   if (!fixes.length) return 'Nothing left to repair — this resume passes every check.'
   if (!auto.length) return `${fixes.length} item${fixes.length === 1 ? '' : 's'} left, and all of them need a fact only you have.`
+  /* The projected score is measured once, with every repair in place — per-fix gains do not add up. */
+  if (after != null) return `${auto.length} of ${fixes.length} can be repaired by wording — that takes the score to ${after}`
   const points = auto.reduce((n, f) => n + f.gain, 0)
   return `${auto.length} of ${fixes.length} can be repaired by wording${points ? ` · about +${points} points` : ''}`
 }

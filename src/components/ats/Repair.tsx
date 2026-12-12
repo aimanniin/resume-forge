@@ -240,7 +240,7 @@ export function Repair({ resume, result }: { resume: Resume; result: AtsResult }
                 </>
               )}
             </div>
-            <p className="mt-1 text-[11.5px] text-ink-500">{planLine(plan)}</p>
+            <p className="mt-1 text-[11.5px] text-ink-500">{planLine(plan, projected)}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
