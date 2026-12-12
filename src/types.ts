@@ -124,6 +124,8 @@ export interface Resume {
   sections: Section[]
   theme: Theme
   target: Target
+  /** Scored to Malaysian conventions when 'MY'. Detected from the resume if absent. */
+  region?: 'MY' | 'GLOBAL'
 }
 
 export interface AppState {
@@ -161,6 +163,10 @@ export interface KeywordHit {
 export interface AtsResult {
   score: number
   grade: string
+  /** Which convention set produced this score. */
+  region: 'MY' | 'GLOBAL'
+  /** Points actually measurable — 74 without a job ad, 100 with one. */
+  measuredMax: number
   summaryLine: string
   categories: AtsCategoryScore[]
   issues: AtsIssue[]

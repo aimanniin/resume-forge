@@ -61,6 +61,8 @@ interface Store {
   applyTemplate: (id: TemplateId) => void
   resetTheme: () => void
   patchTarget: (patch: Partial<Resume['target']>) => void
+  /** 'MY' scores to Malaysian conventions; 'GLOBAL' to the international baseline. */
+  setRegion: (region: 'MY' | 'GLOBAL') => void
 
   newResume: () => void
   duplicateResume: (id: string) => void
@@ -248,6 +250,7 @@ export const useStore = create<Store>()(
           mutate((r) => ({ ...r, theme: { ...DEFAULT_THEME, ...TEMPLATE_THEME[id], template: id } })),
         resetTheme: () => mutate((r) => ({ ...r, theme: { ...DEFAULT_THEME } })),
         patchTarget: (patch) => mutate((r) => ({ ...r, target: { ...r.target, ...patch } })),
+        setRegion: (region) => mutate((r) => ({ ...r, region })),
 
         newResume: () => {
           const resume: Resume = {

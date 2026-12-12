@@ -1,5 +1,9 @@
 import type { AtsCategoryScore, AtsIssue, AtsResult, Entry, Resume } from '../types'
 import { analyseKeywords } from './keywords'
+import {
+  CGPA_RE, IC_RE, PRIVATE_FIELDS, US_SPELLINGS, WORK_STATUS_RE,
+  checkMalaysianLocation, checkMalaysianPhone, checkLanguages, detectRegion, findQualification, type Region,
+} from './malaysia'
 import { resumePlainText, visibleSections } from './text'
 import { formatDate, wordCount } from './utils'
 
@@ -111,23 +115,76 @@ function summaryText(resume: Resume): string {
   return (s.entries[0]?.bullets ?? []).join(' ').trim()
 }
 
+/** Raw "does this text carry any digit" test — used by the invent-guard in ai.ts. */
 export const QUANTIFIED_RE = /(\d|%|\$|RM|USD|€|£|#\s*\d)/
+
+/**
+ * Real quantity detection. A bullet only counts as quantified when the number
+ * measures something: a percentage, money, a scale (12k, 3.1m, 2x), a grouped
+ * count (1,200) or a count of things. Years ("2024"), version numbers
+ * ("React 18", "Python 3.11", "v2") and decimals are not results, so they are
+ * stripped before the test — otherwise every tech bullet scores as quantified.
+ */
+const YEAR_RE = /\b(19|20)\d{2}\b/g
+const VERSION_WORD_RE = /\b(version|ver|v|release|runner|build|edition)\s*\.?\s*\d+(\.\d+)*\b/gi
+const TECH_VERSION_RE = /\b(react|reactjs|angular|vue|svelte|next\.?js|nuxt|node|nodejs|npm|python|django|flask|fastapi|java|spring|kotlin|swift|php|laravel|symfony|ruby|rails|golang|rust|dotnet|typescript|javascript|eslint|prettier|webpack|vite|babel|jest|vitest|mocha|cypress|playwright|selenium|docker|kubernetes|k8s|terraform|ansible|jenkins|postgres|postgresql|mysql|mariadb|mongodb|redis|kafka|graphql|android|ios|flutter|dart|xcode|figma|jira|salesforce|sap|oracle|excel|linux|ubuntu|macos|aws|azure|gcp)\s+v?\d+(\.\d+)*\b/gi
+// Note: "%" is matched without a trailing \b — a word boundary can never
+// follow a non-word character at end of line, which silently dropped "38%".
+const UNIT_RE = /(\d+(\.\d+)?\s*(%|percent))|(\d+(\.\d+)?\s*(x|×|k|m|bn|req|rps|qps|ms|gb|mb|tb)\b)|((rm|myr|usd|sgd|idr|eur|gbp|\$|€|£)\s?\d)/i
+const GROUPED_RE = /\b\d{1,3}(,\d{3})+\b/
+const COUNT_NOUN_RE = /\b\d+\s+(users?|customers?|clients?|accounts?|payments?|transactions?|orders?|requests?|downloads?|installs?|visits?|leads?|staff|employees?|people|persons?|engineers?|developers?|designers?|markets?|countries|regions?|teams?|stores?|branches?|outlets?|students?|tickets?|hours?|days?|weeks?|months?|minutes?|seconds?|screens?|pages?|records?|partners?|vendors?|suppliers?|projects?|releases?|deployments?|incidents?|bugs?|tests?|lines?|repos(?:itories)?|apps?)\b/i
+
+export function isQuantified(text: string): boolean {
+  // Years go first: COUNT_NOUN would otherwise read "2023 release" as "2023
+  // releases", and every bullet that names a year would score as measured.
+  const text2 = text.replace(YEAR_RE, ' ')
+  if (UNIT_RE.test(text2)) return true
+  if (GROUPED_RE.test(text2)) return true
+  if (COUNT_NOUN_RE.test(text2)) return true
+  const stripped = text2
+    .replace(TECH_VERSION_RE, ' ')
+    .replace(VERSION_WORD_RE, ' ')
+    .replace(/\b\d+\.\d+\b/g, ' ')
+    .replace(/\b[a-z]+\.(js|ts|net|io)\b/gi, ' ')
+  // What is left must still measure something: a number with a unit of time or
+  // size ("120ms", "40gb"), or a bare count long enough to be a figure rather
+  // than a version fragment ("450", "1200"). A leftover two-digit number is
+  // usually "Node 16 to 20", not a result.
+  return /\b\d{2,}\s*(ms|s|secs?|mins?|minutes?|hrs?|hours?|gb|mb|kb|tb|reqs?|rps|qps)\b/i.test(stripped)
+    || /\b\d{3,}\b/.test(stripped)
+}
 
 /**
  * True when a bullet opener reads as a past-tense action verb.
  * Handles prefixed forms (Rebuilt → built), inflections and the large
  * family of regular -ed verbs, which is what most real bullets use.
  */
+/**
+ * Adjectives that end in -ed and are not actions. Without this list
+ * "Skilled in…", "Experienced with…" and "Interested in…" read as action verbs.
+ */
+const ED_NOT_VERB = new Set([
+  'based', 'skilled', 'experienced', 'interested', 'certified', 'qualified', 'talented', 'dedicated',
+  'motivated', 'oriented', 'related', 'detailed', 'embedded', 'acquainted', 'accustomed', 'versed',
+  'proficient', 'versed', 'familiarised', 'exposed', 'blessed', 'aged', 'red', 'need', 'seed', 'speed',
+])
+
 export function isActionVerb(word: string): boolean {
   const w = word.toLowerCase().replace(/[^a-z]/g, '')
   if (!w) return false
+  if (ED_NOT_VERB.has(w)) return false
   if (ACTION_VERBS.has(w)) return true
   const stripped = w.replace(/^(re|un|over|under|co|de|pre|up)/, '')
   if (stripped !== w && ACTION_VERBS.has(stripped)) return true
   const stemmed = w.replace(/(ed|ing|s)$/, '')
   if (stemmed.length >= 3 && ACTION_VERBS.has(stemmed)) return true
-  // Regular past tense ("Raised", "Migrated", "Refactored")
-  if (w.length >= 5 && w.endsWith('ed')) return true
+  // Regular past tense ("Raised", "Migrated", "Refactored"): the stem must be
+  // at least four letters and readable, which keeps "Skilled" out and the list
+  // above covers the rest.
+  if (w.endsWith('ed') && w.length >= 6) {
+    const stem = w.slice(0, -2)
+    if (stem.length >= 4 && /[aeiouy]/.test(stem) && !/[^aeiou]{4}/.test(stem)) return true
+  }
   return false
 }
 
@@ -293,6 +350,13 @@ export function analyseResume(resume: Resume): AtsResult {
 
   const add = (issue: AtsIssue) => issues.push(issue)
 
+  /**
+   * Malaysian mode. Malaysia has no national ATS spec, so this changes *what
+   * counts* (phone format, state, recognised qualification, BM + English)
+   * rather than adding points — the total stays 100 either way.
+   */
+  const region: Region = resume.region ?? detectRegion(text)
+
   /* ---------------- Structure ---------------- */
   let structure = 0
   if (sections.length === 0) {
@@ -338,11 +402,29 @@ export function analyseResume(resume: Resume): AtsResult {
   else if (roles.length === 1) {
     structure += 1
     add({ id: 'single-role', severity: 'tip', category: 'Structure', title: 'Only one role listed', detail: 'If you have earlier relevant work, internships or freelance projects, list them — two or more roles read as a track record.', weight: 1 })
+  } else if (roles.length >= 2) {
+    structure += 1
+    add({ id: 'role-bullets', severity: 'tip', category: 'Structure', title: 'A listed role has no achievement bullets', detail: 'Each role needs at least one bullet — a title and company with nothing under it reads as a gap, and keyword matching skips it.', weight: 1 })
   }
 
   const edu = resume.sections.find((s) => s.kind === 'education' && s.visible)
-  if (edu && edu.entries.some((e) => e.title.trim() || e.organization.trim())) structure += 3
-  else add({ id: 'no-education', severity: 'warning', category: 'Structure', title: 'Education section missing or empty', detail: 'Even for senior candidates, ATS filters look for a degree field. One line is enough.', weight: 3 })
+  const eduEntries = edu?.entries.filter((e) => e.title.trim() || e.organization.trim()) ?? []
+  const eduText = eduEntries.map((e) => [e.title, e.organization, e.meta, ...e.bullets].join(' ')).join(' ')
+  const qualification = findQualification(eduText)
+  if (eduEntries.length && (region !== 'MY' || qualification)) structure += 3
+  else if (eduEntries.length) {
+    // Malaysian mode: a qualification the local market cannot place earns half.
+    structure += 1.5
+    add({
+      id: 'edu-qualification',
+      severity: 'warning',
+      category: 'Structure',
+      title: 'Education entry does not name a Malaysian qualification',
+      detail: `Malaysian filters look for SPM, STPM, Diploma, Bachelor (Hons), Master or PhD. Write the qualification as it appears on the certificate — "${eduEntries[0].title.slice(0, 60) || 'your course'}…" is not one of them.`,
+      weight: 1.5,
+      jump: { sectionId: edu?.id, entryId: eduEntries[0].id },
+    })
+  } else add({ id: 'no-education', severity: 'warning', category: 'Structure', title: 'Education section missing or empty', detail: 'Even for senior candidates, ATS filters look for a degree field. One line is enough.', weight: 3 })
 
   if (skillTags.length >= 8) structure += 3
   else if (skillTags.length > 0) {
@@ -370,8 +452,9 @@ export function analyseResume(resume: Resume): AtsResult {
   } else structure += 1
 
   const unrecognised = sections.filter((s) => !isStandardTitle(s.kind, s.title) && s.kind !== 'custom')
-  if (unrecognised.length === 0) structure += 2
-  else if (unrecognised.length < 2) structure += 1
+  const headingPts = region === 'MY' ? 1 : 2
+  if (unrecognised.length === 0) structure += headingPts
+  else if (unrecognised.length < 2) structure += headingPts / 2
   if (unrecognised.length) {
     add({
       id: 'headings',
@@ -379,8 +462,30 @@ export function analyseResume(resume: Resume): AtsResult {
       category: 'Structure',
       title: `Non-standard heading${unrecognised.length > 1 ? 's' : ''}: ${unrecognised.map((s) => `"${s.title}"`).join(', ')}`,
       detail: 'ATS section detection is literal. "Where I\'ve Worked" may be filed as a custom block. Use "Professional Experience" or "Work Experience".',
-      weight: 2,
+      weight: headingPts,
     })
+  }
+
+  if (region === 'MY') {
+    /**
+     * Malaysian employers expect Bahasa Malaysia and English to be listed.
+     * The point comes out of the heading allowance, so the total stays 18.
+     */
+    const langSection = resume.sections.find((s) => s.kind === 'languages' && s.visible)
+    const langText = langSection ? langSection.entries.flatMap((e) => [...e.tags, ...e.bullets, e.title]).join(', ') : ''
+    const lang = checkLanguages(langText)
+    if (lang.hasMalay && lang.hasEnglish) structure += 1
+    else {
+      add({
+        id: 'languages',
+        severity: 'warning',
+        category: 'Structure',
+        title: langSection ? (lang.hasMalay ? 'English is not listed under Languages' : 'Bahasa Malaysia is not listed under Languages') : 'No Languages section',
+        detail: 'Malaysian shortlists usually check for Bahasa Malaysia and English. Add a Languages section and give a level for each — "Bahasa Malaysia (native), English (professional)".',
+        weight: 1,
+        jump: langSection ? { sectionId: langSection.id } : undefined,
+      })
+    }
   }
 
   /* ---------------- Contact ---------------- */
@@ -391,12 +496,37 @@ export function analyseResume(resume: Resume): AtsResult {
   if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(p.email.trim())) contact += 3
   else add({ id: 'email', severity: 'critical', category: 'Contact', title: 'Email address is missing or malformed', detail: 'Parsers reject resumes without a valid email. Use firstname.lastname@domain.com.', weight: 3 })
 
+  const phoneCheck = checkMalaysianPhone(p.phone)
   const digits = p.phone.replace(/\D/g, '')
-  if (digits.length >= 8) contact += 2
-  else add({ id: 'phone', severity: 'warning', category: 'Contact', title: 'Phone number missing or too short', detail: 'Include country code, e.g. +60 12 345 6789.', weight: 2 })
+  const phoneOk = region === 'MY' ? phoneCheck.ok : digits.length >= 8
+  if (phoneOk) contact += 2
+  else add({
+    id: 'phone',
+    severity: region === 'MY' ? 'critical' : 'warning',
+    category: 'Contact',
+    title: region === 'MY' ? 'Phone number is not in a Malaysian format' : 'Phone number missing or too short',
+    detail: region === 'MY'
+      ? `${phoneCheck.why} Malaysian recruiters call local numbers, and an unparseable one is skipped entirely.`
+      : 'Include country code, e.g. +60 12 345 6789.',
+    weight: 2,
+  })
 
-  if (p.location.trim().length > 2) contact += 2
-  else add({ id: 'location', severity: 'warning', category: 'Contact', title: 'Location missing', detail: 'City and country is enough — many ATS filters screen by region.', weight: 2 })
+  const locCheck = checkMalaysianLocation(p.location)
+  const locationOk = region === 'MY' ? locCheck.ok : p.location.trim().length > 2
+  if (locationOk) contact += 2
+  else add({
+    id: 'location',
+    severity: 'warning',
+    category: 'Contact',
+    title: region === 'MY' ? 'Location is not a Malaysian state or city' : 'Location missing',
+    detail: region === 'MY'
+      ? 'Write city and state the way JobStreet lists them — "Petaling Jaya, Selangor" or "Kuala Lumpur" — so state and region filters can place you.'
+      : 'City and country is enough — many ATS filters screen by region.',
+    weight: 2,
+  })
+  if (region === 'MY' && locationOk && !locCheck.state) {
+    add({ id: 'location-state', severity: 'tip', category: 'Contact', title: 'Location has no Malaysian state', detail: 'Add the state or federal territory: employers filter by state, and "Malaysia" alone leaves that filter blank.', weight: 0 })
+  }
 
   const links = [p.linkedin, p.github, p.website].filter((v) => v.trim())
   if (links.length > 0) contact += 1
@@ -409,29 +539,39 @@ export function analyseResume(resume: Resume): AtsResult {
   else if (bulletCount >= 5) content += 3
   else if (bulletCount > 0) content += 1
   if (bulletCount < 5) {
-    add({ id: 'few-bullets', severity: 'warning', category: 'Content', title: 'Too few achievement bullets', detail: `Only ${bulletCount} bullet${bulletCount === 1 ? '' : 's'} across the whole resume. Aim for 3–5 per recent role.`, weight: 3 })
+    add({ id: 'few-bullets', severity: 'warning', category: 'Content', title: 'Too few achievement bullets', detail: `Only ${bulletCount} bullet${bulletCount === 1 ? '' : 's'} across the whole resume. Aim for 3–5 per recent role.`, weight: 2 })
   }
 
-  const quantified = bullets.filter((b) => QUANTIFIED_RE.test(b.text))
+  // A number only counts when it measures something — see isQuantified.
+  const quantified = bullets.filter((b) => isQuantified(b.text))
   const qRatio = bulletCount ? quantified.length / bulletCount : 0
-  if (qRatio >= 0.5) content += 8
-  else if (qRatio >= 0.3) content += 5
+  if (qRatio >= 0.5) content += 7
+  else if (qRatio >= 0.3) content += 4.5
   else if (qRatio > 0) content += 2
   if (qRatio < 0.3 && bulletCount >= 3) {
     add({
       id: 'quantify',
       severity: 'critical',
       category: 'Content',
-      title: `Only ${Math.round(qRatio * 100)}% of bullets contain a number`,
-      detail: 'Hiring managers and ranking algorithms both reward measurable impact. Add scale (users, revenue, uptime), delta (%) or time saved to at least half your bullets.',
-      weight: 6,
+      title: `Only ${Math.round(qRatio * 100)}% of bullets carry a real measurement`,
+      detail: 'Scale (users, revenue, uptime), delta (%) or time saved. Version numbers and years do not count — "moved to React 18" is not a result, "cut first paint by 38%" is.',
+      weight: 5.5,
+    })
+  } else if (qRatio < 0.5 && bulletCount >= 3) {
+    add({
+      id: 'quantify-more',
+      severity: 'tip',
+      category: 'Content',
+      title: `${Math.round(qRatio * 100)}% of bullets carry a measurement`,
+      detail: 'Half is the threshold for full marks. The remaining bullets can often take a scale or a delta without inventing anything.',
+      weight: 2.5,
     })
   }
 
   const actionBullets = bullets.filter((b) => startsWithActionVerb(b.text))
   const aRatio = bulletCount ? actionBullets.length / bulletCount : 0
-  if (aRatio >= 0.7) content += 7
-  else if (aRatio >= 0.4) content += 4
+  if (aRatio >= 0.7) content += 6
+  else if (aRatio >= 0.4) content += 3.5
   else if (aRatio > 0) content += 1.5
   if (aRatio < 0.4 && bulletCount >= 3) {
     const sample = bullets.filter((b) => !startsWithActionVerb(b.text))[0]
@@ -441,12 +581,12 @@ export function analyseResume(resume: Resume): AtsResult {
       category: 'Content',
       title: `${Math.round((1 - aRatio) * 100)}% of bullets don't open with an action verb`,
       detail: sample ? `Example: "${sample.text.slice(0, 70)}…" — start with a strong verb (Led, Built, Reduced, Automated).` : 'Start every bullet with a past-tense action verb.',
-      weight: 4,
+      weight: 4.5,
     })
   }
 
   const weak = bullets.filter((b) => WEAK_OPENERS.some((w) => b.text.toLowerCase().includes(w)))
-  if (weak.length === 0) content += 4
+  if (weak.length === 0) content += 3.5
   else {
     add({
       id: 'weak-openers',
@@ -454,20 +594,20 @@ export function analyseResume(resume: Resume): AtsResult {
       category: 'Content',
       title: `${weak.length} bullet${weak.length > 1 ? 's' : ''} use passive or duty-style phrasing`,
       detail: `Phrases like "responsible for" describe a job description, not an achievement. Rewrite as outcome + action: "${weak[0].text.slice(0, 60)}…".`,
-      weight: 3,
+      weight: 3.5,
     })
   }
 
   const pronouns = bullets.filter((b) => PRONOUN_RE.test(b.text))
   if (pronouns.length === 0) content += 3
   else {
-    add({ id: 'pronouns', severity: 'warning', category: 'Content', title: 'First-person pronouns in bullets', detail: 'Drop "I", "my" and "we" — resumes are written in implied first person ("Led a team of 6").', weight: 2 })
+    add({ id: 'pronouns', severity: 'warning', category: 'Content', title: 'First-person pronouns in bullets', detail: 'Drop "I", "my" and "we" — resumes are written in implied first person ("Led a team of 6").', weight: 3 })
   }
 
   const avgLen = bulletCount ? bullets.reduce((n, b) => n + b.text.length, 0) / bulletCount : 0
-  if (avgLen >= 70 && avgLen <= 220) content += 4
+  if (avgLen >= 70 && avgLen <= 220) content += 4.5
   else if (bulletCount >= 3) {
-    content += 1.5
+    content += 2
     add({
       id: 'bullet-length',
       severity: 'tip',
@@ -476,7 +616,7 @@ export function analyseResume(resume: Resume): AtsResult {
       detail: avgLen > 220
         ? `Average ${Math.round(avgLen)} characters. Keep each bullet to one idea and under ~200 characters so it scans fast.`
         : `Average ${Math.round(avgLen)} characters. One-line bullets read as a task list; add the outcome or scale.`,
-      weight: 2,
+      weight: 2.5,
     })
   }
 
@@ -487,7 +627,7 @@ export function analyseResume(resume: Resume): AtsResult {
 
   const dupes = findDuplicateBullets(bullets.map((b) => b.text))
   if (dupes.length) {
-    add({ id: 'dupes', severity: 'warning', category: 'Content', title: `${dupes.length} repeated bullet${dupes.length > 1 ? 's' : ''}`, detail: `Identical text appears more than once ("${dupes[0].slice(0, 50)}…"). Duplicates look auto-generated and waste space.`, weight: 2 })
+    add({ id: 'dupes', severity: 'warning', category: 'Content', title: `${dupes.length} repeated bullet${dupes.length > 1 ? 's' : ''}`, detail: `Identical text appears more than once ("${dupes[0].slice(0, 50)}…"). Duplicates look auto-generated and waste space.`, weight: 1 })
   } else content += 1
 
   if (summary.length > 900) {
@@ -508,7 +648,7 @@ export function analyseResume(resume: Resume): AtsResult {
         category: 'Keywords',
         title: `Only ${Math.round(kw.coverage * 100)}% of the job's key terms appear in your resume`,
         detail: `Missing: ${kw.missing.slice(0, 6).map((m) => m.term).join(', ')}. Add the ones you genuinely have — in Skills and in at least one bullet.`,
-        weight: 8,
+        weight: 16,
       })
     }
     if (resume.target.role.trim()) {
@@ -522,7 +662,7 @@ export function analyseResume(resume: Resume): AtsResult {
           category: 'Keywords',
           title: 'Target job title not mirrored in your headline',
           detail: `The posting is for "${resume.target.role}". Recruiters search by title — consider using that exact phrase in your headline or summary.`,
-          weight: 2,
+          weight: 0,
         })
       }
     }
@@ -534,8 +674,8 @@ export function analyseResume(resume: Resume): AtsResult {
   if (theme.fontSize >= 9.5 && theme.fontSize <= 12.5) format += 2
   else add({ id: 'font-size', severity: 'warning', category: 'Format', title: 'Body text size is outside the readable ATS range', detail: 'Keep body text between 9.5pt and 12pt. Smaller risks truncation when parsed to plain text.', weight: 2 })
 
-  if (theme.marginX >= 10 && theme.marginX <= 25 && theme.marginY >= 8) format += 1
-  else add({ id: 'margins', severity: 'tip', category: 'Format', title: 'Margins are unusually tight', detail: 'Keep at least 10mm side margins; some printers and parsers clip the edges.', weight: 1 })
+  if (theme.marginX >= 10 && theme.marginX <= 25 && theme.marginY >= 8) format += 2
+  else add({ id: 'margins', severity: 'tip', category: 'Format', title: 'Margins are unusually tight', detail: 'Keep at least 10mm side margins; some printers and parsers clip the edges.', weight: 2 })
 
   if (isAtsFont(theme.font)) format += 2
   else add({ id: 'font', severity: 'tip', category: 'Format', title: 'Decorative font detected', detail: 'Stick to Arial, Calibri, Cambria, Georgia, Garamond or Times — script and display fonts can garble extraction.', weight: 2 })
@@ -543,9 +683,10 @@ export function analyseResume(resume: Resume): AtsResult {
   if (pages <= 2.2) format += 2
   else add({ id: 'length', severity: 'warning', category: 'Format', title: `Resume estimates ${pages} pages`, detail: 'Two pages is the ceiling for almost every role. Cut older roles to one line each or drop bullets from jobs older than 10 years.', weight: 2 })
 
-  if (theme.pageSize) format += 1
+  // Page size is not scored: A4 and Letter both parse correctly, and handing a
+  // point to everyone who has one was a free point, not a check.
   if (theme.paperTint.toLowerCase() !== '#ffffff') {
-    add({ id: 'tint', severity: 'tip', category: 'Format', title: 'Non-white page background', detail: 'Tinted paper looks distinctive on screen but can print muddy and some parsers drop it. Keep white for applications.', weight: 1 })
+    add({ id: 'tint', severity: 'tip', category: 'Format', title: 'Non-white page background', detail: 'Tinted paper looks distinctive on screen but can print muddy and some parsers drop it. Keep white for applications.', weight: 0 })
   }
 
   /* ---------------- Polish ---------------- */
@@ -579,18 +720,94 @@ export function analyseResume(resume: Resume): AtsResult {
   const verbStarts = bullets.map((b) => b.text.split(/\s+/)[0]?.toLowerCase())
   const repeated = verbStarts.filter((v, i) => v && verbStarts.indexOf(v) !== i)
   if (repeated.length === 0) polish += 1
-  else if (repeated.length > 2) {
-    add({ id: 'repeated-verbs', severity: 'tip', category: 'Polish', title: 'Repeated opening verbs', detail: `"${repeated[0]}" opens ${repeated.filter((v) => v === repeated[0]).length + 1} bullets. Vary your verbs — Led, Built, Cut, Automated, Owned.`, weight: 1 })
+  else {
+    if (repeated.length <= 2) polish += 0.5
+    add({ id: 'repeated-verbs', severity: 'tip', category: 'Polish', title: 'Repeated opening verbs', detail: `"${repeated[0]}" opens ${repeated.filter((v) => v === repeated[0]).length + 1} bullets. Vary your verbs — Led, Built, Cut, Automated, Owned.`, weight: 0.5 })
   }
 
   const softOnly = skillTags.length > 0 && skillTags.every((s) => SOFT_SKILLS.has(s.toLowerCase()))
   if (softOnly) {
-    add({ id: 'soft-skills', severity: 'warning', category: 'Content', title: 'Skills section contains only soft skills', detail: 'ATS keyword matching looks for tools, languages and platforms. Add hard skills and demonstrate soft skills through bullets.', weight: 3 })
+    add({ id: 'soft-skills', severity: 'warning', category: 'Content', title: 'Skills section contains only soft skills', detail: 'ATS keyword matching looks for tools, languages and platforms. Add hard skills and demonstrate soft skills through bullets.', weight: 0 })
   }
 
   const emailDomain = p.email.split('@')[1]?.toLowerCase() ?? ''
   if (/aol\.|hotmail\.|yahoo\./.test(emailDomain)) {
     add({ id: 'email-provider', severity: 'tip', category: 'Contact', title: 'Consumer email provider', detail: 'Not a blocker, but a Gmail/Outlook address or a personal domain reads more current than an old hotmail/yahoo address.', weight: 0.5 })
+  }
+
+  /* ---------------- Malaysian market conventions ---------------- */
+  if (region === 'MY') {
+    /**
+     * Advice-only checks. They do not move the score: Malaysia has no national
+     * ATS spec to score against, and a Malaysian who follows every one of these
+     * should not rank above one who does not — but each is a real screening
+     * habit on JobStreet/MYFutureJobs, so the candidate should see it.
+     */
+    const early = /intern|junior|fresh|entry|graduate/i.test(resume.target.level)
+
+    if (CGPA_RE.test(eduText)) {
+      // fine
+    } else if (qualification && qualification.rank >= 4 && early) {
+      add({
+        id: 'cgpa',
+        severity: 'tip',
+        category: 'Structure',
+        title: 'No CGPA in the education entry',
+        detail: 'For a first job, Malaysian employers expect the CGPA to two decimals next to the qualification — "Bachelor of Computer Science (Hons), CGPA 3.52/4.00". Leave it out after a few years of work.',
+        weight: 0,
+        jump: { sectionId: edu?.id, entryId: eduEntries[0]?.id },
+      })
+    }
+
+    if (IC_RE.test(text)) {
+      add({
+        id: 'ic-number',
+        severity: 'warning',
+        category: 'Contact',
+        title: 'Identity card number on the resume',
+        detail: 'Your MyKad number is personal data under PDPA 2010 (Act 709) and is not needed to apply. Give it on the employer\'s form after shortlisting, not on a document you email around.',
+        weight: 0,
+      })
+    }
+
+    const privateHits = PRIVATE_FIELDS.filter((f) => f.re.test(text)).map((f) => f.label)
+    if (privateHits.length) {
+      add({
+        id: 'private-fields',
+        severity: 'tip',
+        category: 'Contact',
+        title: `Personal details that PDPA advises against: ${privateHits.join(', ')}`,
+        detail: 'Date of birth, marital status, religion and race are not selection criteria under Malaysian practice and are personal data under PDPA 2010. Remove them unless a specific application asks.',
+        weight: 0,
+      })
+    }
+
+    const usSpellings = US_SPELLINGS
+      .filter(([re]) => new RegExp(re.source, 'i').test(text))
+      .map(([re, fixed]) => `"${(text.match(new RegExp(re.source, 'i')) ?? [''])[0]}" → "${fixed}"`)
+    if (usSpellings.length) {
+      add({
+        id: 'my-spelling',
+        severity: 'tip',
+        category: 'Polish',
+        title: 'American spelling in a Malaysian application',
+        detail: `Malaysian English follows British spelling — ${usSpellings.slice(0, 5).join(', ')}. Consistency matters more than the choice, but mixed spelling inside one document reads as copied text.`,
+        weight: 0,
+      })
+    }
+
+    const jdText = resume.target.jobDescription
+    const asksStatus = /\b(citizen|citizenship|work\s+(pass|permit|authorisation|authorization)|visa|permanent resident|\bpr\b|malaysian only)\b/i.test(jdText)
+    if (asksStatus && !WORK_STATUS_RE.test(text)) {
+      add({
+        id: 'work-status',
+        severity: 'warning',
+        category: 'Contact',
+        title: 'The ad asks about work authorisation, your resume does not say',
+        detail: 'Malaysian postings that mention citizenship or a work pass screen for it early. Add one line — "Malaysian citizen" or "Employment Pass holder" — rather than leaving the recruiter to ask.',
+        weight: 0,
+      })
+    }
   }
 
   /* ---------------- Assemble ---------------- */
@@ -636,6 +853,8 @@ export function analyseResume(resume: Resume): AtsResult {
 
   return {
     score,
+    region,
+    measuredMax,
     grade: gradeFor(score),
     summaryLine: summaryLineFor(score, issues),
     categories,

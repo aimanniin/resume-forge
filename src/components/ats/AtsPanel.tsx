@@ -23,6 +23,7 @@ type Tab = 'overview' | 'fix' | 'match' | 'parse'
 export function AtsPanel() {
   const resume = useStore((s) => s.active())
   const setUi = useStore((s) => s.setUi)
+  const setRegion = useStore((s) => s.setRegion)
   const result = useMemo(() => analyseResume(resume), [resume])
   const [tab, setTab] = useState<Tab>('overview')
 
@@ -54,6 +55,24 @@ export function AtsPanel() {
               { value: 'parse', label: 'Parse view' },
             ]}
           />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-[10.5px] uppercase tracking-[0.08em] text-ink-600">Scored against</span>
+          <Segmented
+            value={result.region}
+            onChange={(v) => setRegion(v)}
+            options={[
+              { value: 'MY', label: 'Malaysia' },
+              { value: 'GLOBAL', label: 'International' },
+            ]}
+          />
+          <span className="text-[11.5px] leading-relaxed text-ink-500">
+            {resume.region ? '' : 'Detected from your résumé — pick one to override. '}
+            {result.measuredMax < 100
+              ? `${100 - result.measuredMax} of the 100 points are keyword match — paste a job ad to measure them.`
+              : 'All 100 points are in play.'}
+          </span>
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-[190px_1fr]">
@@ -201,7 +220,10 @@ function Overview({
           The score weights six things ATS and recruiters actually test: section structure (18), achievement quality
           (30), keyword match against the job ad (26), contact parseability (10), formatting safety (8) and polish (8).
           Everything is computed from the resume text itself, using the same plain-text export an ATS would receive —
-          no black box.
+          no black box. Scoring against Malaysia adds the checks local recruiters actually apply — +60 or 0X phone
+          format, a recognised state, Bahasa Malaysia alongside English, a CGPA for fresh graduates, and a warning
+          where PDPA 2010 says to leave IC numbers and personal details off — but it changes what counts, not the
+          total: the score is out of 100 either way.
         </p>
       </div>
     </div>
