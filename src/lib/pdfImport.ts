@@ -953,7 +953,7 @@ export function parseResumeFromText(
     profile: contact.profile,
     sections,
     theme: { ...DEFAULT_THEME },
-    target: { role: '', company: '', jobDescription: '' },
+    target: { role: '', level: '', company: '', jobDescription: '' },
   }
 
   const reports: SectionReport[] = [
@@ -985,7 +985,7 @@ function emptyResume(label?: string): Resume {
     },
     sections: [],
     theme: { ...DEFAULT_THEME },
-    target: { role: '', company: '', jobDescription: '' },
+    target: { role: '', level: '', company: '', jobDescription: '' },
   }
 }
 

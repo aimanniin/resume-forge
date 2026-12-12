@@ -349,7 +349,7 @@ export function TopBar() {
           </p>
           <AiSettings />
           <p className="text-[10.5px] text-ink-600">
-            No model yet? Install Ollama, then <code className="text-ink-400">ollama pull qwen2.5:7b</code>.
+            No model yet? Install Ollama, then <code className="text-ink-400">ollama pull qwen3.5:4b</code>.
             The card above says what is missing if it cannot reach one.
           </p>
         </div>

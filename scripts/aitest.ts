@@ -8,8 +8,9 @@
  * rule are all asserted here.
  */
 import {
-  AI_DEFAULTS, AiError, aiBullets, bulletPrompt, chat, chatUrl, checkAi, cleanLine, clipInput,
-  inventedNumbers, modelInstalled, modelsUrl, numbersIn, parseBullets, polishPrompt, trimBase,
+  AI_DEFAULTS, AiError, aiBullets, aiJobAd, bulletPrompt, chat, chatUrl, checkAi, cleanAd, cleanLine,
+  clipInput, inventedNumbers, jobAdPrompt, modelInstalled, modelsUrl, numbersIn, parseBullets,
+  polishPrompt, trimBase,
   type AiFetch, type AiSettings,
 } from '../src/lib/ai'
 
@@ -96,11 +97,11 @@ async function main() {
   }
 
   {
-    const { f } = fakeFetch(() => json({ models: [{ name: 'qwen2.5:7b' }, { model: 'phi4-mini' }] }))
+    const { f } = fakeFetch(() => json({ models: [{ name: 'qwen3.5:4b' }, { model: 'phi4-mini' }] }))
     const status = await checkAi(settings, f)
     check('installed model is ready', status.state === 'ready', status.state)
-    check('both name shapes are read', status.models.join() === 'qwen2.5:7b,phi4-mini', status.models.join())
-    check('ready message names the model', status.message.includes('qwen2.5:7b'))
+    check('both name shapes are read', status.models.join() === 'qwen3.5:4b,phi4-mini', status.models.join())
+    check('ready message names the model', status.message.includes('qwen3.5:4b'))
     check('a timestamp is recorded', status.checkedAt > 0)
   }
 
@@ -140,6 +141,7 @@ async function main() {
     check('the user turn follows', body.messages[1].role === 'user' && body.messages[1].content === 'usr')
     check('a local request carries no key', headers.authorization === undefined)
     check('temperature is set low', body.temperature <= 0.5)
+    check('thinking is switched off for reasoning models', (body as { reasoning_effort?: string }).reasoning_effort === 'none', String((body as { reasoning_effort?: string }).reasoning_effort))
   }
 
   {
@@ -192,7 +194,7 @@ async function main() {
       chat({ settings, system: 's', user: 'u', fetchImpl: slow, timeoutMs: 10 }),
     )
     check('a slow model times out', /No answer within/.test(err?.message ?? ''), err?.message)
-    check('the timeout suggests a smaller model', /3b/.test(err?.message ?? ''), err?.message)
+    check('the timeout suggests a smaller model', /smaller model/.test(err?.message ?? ''), err?.message)
   }
 
   {
@@ -324,7 +326,66 @@ async function main() {
     check('a non-bullet answer is an error', err?.message.includes('not with bullets') === true, err?.message)
   }
 
-  console.log('\n[7] The error type')
+  console.log('\n[7] The job ad')
+
+  {
+    const prompt = jobAdPrompt({ role: 'Frontend Engineer', level: 'Junior', company: 'Grab', skills: ['React', 'TypeScript'] })
+    check('the title is in the prompt', prompt.user.includes('Frontend Engineer'))
+    check('the level is in the prompt', prompt.user.includes('Junior'))
+    check('the company is optional and used', prompt.user.includes('Grab'))
+    check('own skills are offered, not claimed', prompt.user.includes('React, TypeScript'))
+    check('the rules forbid markdown', /no markdown/.test(prompt.system), prompt.system.slice(0, 60))
+    check('the rules ask for the two blocks', prompt.system.includes('What you will do') && prompt.system.includes('What we are looking for'))
+    check('the rules forbid a salary', /Never name a salary/.test(prompt.system))
+  }
+
+  {
+    const prompt = jobAdPrompt({ role: '  Data Analyst  ' })
+    check('a missing level falls back to mid-level', prompt.user.includes('Level: Mid-level'), prompt.user)
+    check('a blank company adds no company line', !prompt.user.includes('Company:'))
+    check('no skills means no skills line', !prompt.user.includes('Skills this team'))
+  }
+
+  {
+    const dirty = '```\n# Job description\n**About the role**\n- Build the thing\n* Ship it\n1. Test it\n\n\n\nWhat we are looking for\nReact experience\n```'
+    const clean = cleanAd(dirty)
+    check('fences go', !clean.includes('```'), clean)
+    check('hash headings go', !clean.includes('#'), clean)
+    check('bold goes', !clean.includes('**'), clean)
+    check('bullet markers go', !clean.includes('- Build') && !clean.includes('* Ship') && !clean.includes('1. Test'), clean)
+    check('the preamble line is dropped', !/Job description/.test(clean), clean)
+    check('blank runs collapse', !/\n{3}/.test(clean), JSON.stringify(clean))
+    check('the content survives', clean.includes('Build the thing') && clean.includes('What we are looking for'), clean)
+  }
+
+  {
+    const err = await catchError(() => aiJobAd({ role: '   ' }, { settings, fetchImpl: fakeFetch(() => json({})).f }))
+    check('a blank title is refused before any call', err?.message.includes('job title first') === true, err?.message)
+  }
+
+  {
+    const ad = 'We are hiring a Junior Frontend Engineer to join the web team at Grab.\nWhat you will do\nBuild interfaces in React and TypeScript for the checkout flow.\nFix bugs reported by the support team and ship fixes weekly.\nWhat we are looking for\n2+ years of frontend work with React and TypeScript.\nComfort with Git, code review and reading other people\'s code.'
+    const { f, calls } = fakeFetch(() => json({ choices: [{ message: { content: ad } }] }))
+    const text = await aiJobAd({ role: 'Frontend Engineer', level: 'Junior', company: 'Grab' }, { settings, fetchImpl: f })
+    check('the ad comes back as text', text.startsWith('We are hiring'), text.slice(0, 40))
+    check('the request carried the level', String(calls[0].init?.body).includes('Junior'))
+    check('the answer is not mistaken for bullets', !text.includes('1.'))
+  }
+
+  {
+    const short = 'Frontend engineer wanted. Apply now.'
+    const { f } = fakeFetch(() => json({ choices: [{ message: { content: short } }] }))
+    const err = await catchError(() => aiJobAd({ role: 'Frontend Engineer' }, { settings, fetchImpl: f }))
+    check('a stub answer is rejected', err?.message.includes('too short') === true, err?.message)
+  }
+
+  {
+    const { f } = fakeFetch(() => json({ choices: [{ message: { content: '', reasoning: 'let me think about this role for a while' } }] }))
+    const err = await catchError(() => chat({ settings, system: 's', user: 'u', fetchImpl: f }))
+    check('a thinking-only answer explains itself', err?.message.includes('thinking') === true, err?.message)
+  }
+
+  console.log('\n[8] The error type')
   {
     const err = new AiError('no-model', 'pull it')
     check('kind is kept', err.kind === 'no-model')

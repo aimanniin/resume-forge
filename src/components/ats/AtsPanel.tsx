@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
 import {
-  AlertTriangle, Check, ChevronRight, ClipboardCopy, FileText, Info, Plus, ScanLine,
+  AlertTriangle, Check, ChevronRight, ClipboardCopy, Cpu, FileText, Info, Plus, ScanLine,
   Sparkles, Target, Wand2, X,
 } from 'lucide-react'
 import type { AtsIssue, Resume } from '../../types'
 import { analyseResume } from '../../lib/ats'
+import { AiError, aiJobAd, JOB_LEVELS } from '../../lib/ai'
+import { useAiStore } from '../../store/aiStore'
+import { useProbe } from '../editor/LocalAi'
 import { simulateParse } from '../../lib/text'
 import { SAMPLE_JD } from '../../lib/defaults'
 import { detectedSkills, textMentions } from '../../lib/keywords'
@@ -336,23 +339,90 @@ function JobMatch({ resume, result }: { resume: Resume; result: ReturnType<typeo
   }, [detected, resumeText])
   const missing = result.keywords.missing
 
+  // The ad is written for the title and level the user picks, using their own
+  // skills only as a hint of what this team would plausibly ask for.
+  const enabled = useAiStore((s) => s.enabled)
+  const { status } = useProbe()
+  const [busy, setBusy] = useState(false)
+  const [adError, setAdError] = useState<string | null>(null)
+  const ownSkills = useMemo(() => {
+    const tags = resume.sections.filter((s) => s.kind === 'skills').flatMap((s) => s.entries.flatMap((e) => e.tags))
+    return tags.filter(Boolean).slice(0, 10)
+  }, [resume.sections])
+  const level = resume.target.level ?? ''
+  const ready = !status || status.state === 'ready'
+
+  const draftAd = async () => {
+    if (!resume.target.role.trim() || busy) return
+    setBusy(true)
+    setAdError(null)
+    try {
+      const state = useAiStore.getState()
+      const ad = await aiJobAd(
+        { role: resume.target.role, level, company: resume.target.company, skills: ownSkills },
+        { settings: { enabled: state.enabled, baseUrl: state.baseUrl, model: state.model, apiKey: state.apiKey } },
+      )
+      patchTarget({ jobDescription: ad })
+    } catch (err) {
+      setAdError(err instanceof Error ? err.message : 'The local model failed.')
+      const kind = err instanceof AiError ? err.kind : 'error'
+      if (kind === 'offline' || kind === 'no-model' || kind === 'unauthorised') useAiStore.getState().setStatus(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="mt-4 space-y-4">
       <div className="rf-card p-4">
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-[1fr_150px]">
           <label className="block">
             <span className="rf-label">Target job title</span>
             <TextInput value={resume.target.role} onChange={(v) => patchTarget({ role: v })} placeholder="Senior Frontend Engineer" />
           </label>
+          <label className="block">
+            <span className="rf-label">Level</span>
+            <select
+              className="rf-input"
+              value={level}
+              onChange={(e) => patchTarget({ level: e.target.value })}
+              title="The seniority the ad should be written for"
+            >
+              <option value="">Not set</option>
+              {JOB_LEVELS.map((l) => (
+                <option key={l} value={l}>{l}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="mt-2.5">
           <label className="block">
             <span className="rf-label">Company</span>
             <TextInput value={resume.target.company} onChange={(v) => patchTarget({ company: v })} placeholder="Grab" />
           </label>
         </div>
         <div className="mt-2.5">
-          <div className="mb-1.5 flex items-center justify-between">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <span className="rf-label mb-0">Job description</span>
             <div className="flex items-center gap-2">
+              {enabled && (
+                <button
+                  type="button"
+                  disabled={!resume.target.role.trim() || busy}
+                  onClick={() => void draftAd()}
+                  className="rf-btn rf-btn-primary px-2 py-1 text-[10.5px] disabled:opacity-40"
+                  title={
+                    !resume.target.role.trim()
+                      ? 'Type the target job title above first — the ad is written for it'
+                      : ready
+                        ? 'Write this ad on this machine, for the title and level above'
+                        : 'No model answering — open the AI button in the toolbar'
+                  }
+                >
+                  {busy ? <Cpu className="h-3 w-3 animate-pulse" /> : <Sparkles className="h-3 w-3" />}
+                  {busy ? 'Writing the ad…' : 'Write the ad for me'}
+                </button>
+              )}
               <button type="button" className="text-[10.5px] text-ink-500 underline-offset-2 hover:text-ink-300 hover:underline" onClick={() => patchTarget({ jobDescription: SAMPLE_JD })}>
                 load sample
               </button>
@@ -367,9 +437,22 @@ function JobMatch({ resume, result }: { resume: Resume; result: ReturnType<typeo
             value={resume.target.jobDescription}
             minHeight={130}
             onChange={(v) => patchTarget({ jobDescription: v })}
-            placeholder="Paste the full job ad. Responsibilities, requirements, nice-to-haves — all of it. Matching uses real term frequency, not a word list."
+            placeholder="Paste the full job ad — or type the title and level above and let the model write one. Responsibilities, requirements, nice-to-haves, all of it. Matching uses real term frequency, not a word list."
           />
-          <p className="mt-1 text-[10.5px] text-ink-600">{resume.target.jobDescription.length} characters</p>
+          {adError && (
+            <div className="mt-1.5 flex gap-1.5 rounded-lg border border-red-900/50 bg-red-950/25 px-2 py-1.5">
+              <AlertTriangle className="mt-0.5 h-3 w-3 flex-none text-red-400" />
+              <span className="min-w-0 flex-1 text-[10px] leading-relaxed text-red-200/90">{adError}</span>
+            </div>
+          )}
+          <p className="mt-1 text-[10.5px] text-ink-600">
+            {resume.target.jobDescription.length} characters
+            {enabled && (
+              <span className="text-ink-700">
+                {' · '}an ad written here is a target, not your history — check the terms before you chase every one
+              </span>
+            )}
+          </p>
         </div>
       </div>
 

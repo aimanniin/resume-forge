@@ -265,7 +265,7 @@ export const useStore = create<Store>()(
               return section
             }),
             theme: { ...DEFAULT_THEME },
-            target: { role: '', company: '', jobDescription: '' },
+            target: { role: '', level: '', company: '', jobDescription: '' },
           }
           set((s) => ({ resumes: [...s.resumes, resume], activeId: resume.id, lastSavedAt: Date.now() }))
         },

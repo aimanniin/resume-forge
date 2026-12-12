@@ -27,14 +27,14 @@ export interface AiSettings {
 export const AI_DEFAULTS: AiSettings = {
   enabled: true,
   baseUrl: 'http://127.0.0.1:11434',
-  model: 'qwen2.5:7b',
+  model: 'qwen3.5:4b',
   apiKey: '',
 }
 
 /** Shown when the browser cannot reach the model server: Ollama blocks other origins. */
 export const ORIGIN_HINT = 'OLLAMA_ORIGINS=http://127.0.0.1:5178 ollama serve'
 
-export const MODEL_SUGGESTIONS = ['qwen2.5:7b', 'qwen2.5:3b', 'llama3.2:3b', 'phi4-mini']
+export const MODEL_SUGGESTIONS = ['qwen3.5:4b', 'qwen3.5:9b', 'qwen2.5:7b', 'qwen2.5:3b']
 
 export type AiState = 'ready' | 'no-model' | 'offline' | 'unauthorised' | 'error'
 
@@ -196,9 +196,16 @@ export interface ChatOptions {
 }
 
 interface ChatBody {
-  choices?: { message?: { content?: string } }[]
+  choices?: { message?: { content?: string; reasoning?: string; reasoning_content?: string } }[]
   error?: { message?: string } | string
 }
+
+/**
+ * Reasoning models (Qwen 3.5 among them) spend the token budget thinking and
+ * hand back an empty `content` unless asked not to. Every call here wants the
+ * answer, not the working-out, so thinking is switched off on the wire.
+ */
+const REASONING_OFF = 'none'
 
 /** One non-streaming completion. Throws AiError with a message fit for the panel. */
 export async function chat(opts: ChatOptions): Promise<string> {
@@ -224,6 +231,7 @@ export async function chat(opts: ChatOptions): Promise<string> {
         stream: false,
         temperature: opts.temperature ?? 0.4,
         max_tokens: opts.maxTokens ?? 400,
+        reasoning_effort: REASONING_OFF,
         messages: [
           { role: 'system', content: opts.system },
           { role: 'user', content: opts.user },
@@ -254,9 +262,16 @@ export async function chat(opts: ChatOptions): Promise<string> {
       throw new AiError('error', `The model server returned HTTP ${res.status}. ${detail}`.trim())
     }
 
-    const content = body.choices?.[0]?.message?.content
+    const message = body.choices?.[0]?.message
+    const content = message?.content
     if (!content || !content.trim()) {
-      throw new AiError('error', 'The model returned an empty answer. Try again, or shorten the description.')
+      const spentThinking = `${message?.reasoning ?? message?.reasoning_content ?? ''}`.trim().length > 0
+      throw new AiError(
+        'error',
+        spentThinking
+          ? 'The model used its whole answer on thinking and returned nothing. Try a model without a thinking mode.'
+          : 'The model returned an empty answer. Try again, or shorten the description.',
+      )
     }
     return content.trim()
   } catch (error) {
@@ -266,7 +281,7 @@ export async function chat(opts: ChatOptions): Promise<string> {
         'error',
         opts.signal?.aborted
           ? 'Cancelled.'
-          : `No answer within ${Math.round(timeoutMs / 1000)}s. A smaller model (e.g. qwen2.5:3b) answers faster.`,
+          : `No answer within ${Math.round(timeoutMs / 1000)}s. A smaller model answers faster.`,
       )
     }
     throw new AiError(
@@ -355,6 +370,92 @@ export async function aiBullets(
     throw new AiError('error', 'The model answered, but not with bullets. Try rephrasing your description as one sentence.')
   }
   return bullets
+}
+
+/* -------------------------------- job ad --------------------------------- */
+
+/**
+ * The seniority an employer would advertise. Kept short and in ad words, because
+ * the level changes the duties, the years and the verbs the model reaches for.
+ */
+export const JOB_LEVELS = ['Intern', 'Junior', 'Mid-level', 'Senior', 'Lead', 'Principal'] as const
+
+export type JobLevel = (typeof JOB_LEVELS)[number]
+
+const JOB_AD_RULES = [
+  'You write the job advertisement an employer publishes to fill one role.',
+  'Follow every rule:',
+  '1. Plain text only: no markdown, no #, no asterisks, no bullet characters, no preamble, no closing question.',
+  '2. First line: one sentence on the role and the team it sits in.',
+  '3. Then a line reading "What you will do", followed by 4 to 6 duties, one per line, each starting with a verb.',
+  '4. Then a line reading "What we are looking for", followed by 4 to 6 requirements, one per line.',
+  '5. Name the tools, platforms and practices a real ad for this role at this level lists — only ones the role genuinely implies.',
+  '6. Say the experience the level implies in the words an ad uses, e.g. "2+ years" for junior, "3-5 years" for mid-level, "5+ years" for senior.',
+  '7. Never mention a candidate, a resume, or that this was written by a machine. Never name a salary.',
+  '8. 140 to 220 words in total.',
+].join('\n')
+
+export interface JobAdInput {
+  role: string
+  level?: string
+  company?: string
+  /** Skills from the candidate's own resume, offered as a hint, never as a claim. */
+  skills?: string[]
+}
+
+export function jobAdPrompt(input: JobAdInput): { system: string; user: string } {
+  const facts = [`Role: ${input.role.trim()}`, `Level: ${(input.level || 'Mid-level').trim()}`]
+  if (input.company?.trim()) facts.push(`Company: ${input.company.trim()}`)
+  if (input.skills?.length) {
+    facts.push(`Skills this team plausibly uses, taken from my own resume: ${input.skills.slice(0, 10).join(', ')}`)
+  }
+  return {
+    system: JOB_AD_RULES,
+    user: [...facts, '', 'Write the job ad now, as plain text.'].join('\n'),
+  }
+}
+
+/** A model's "here is the ad" opener is not part of the ad. */
+const AD_PREAMBLE = /^(here is|here's|sure|certainly|okay|ok|below|absolutely|of course|job description|job ad|job advert|job posting|advertisement|title:)/i
+
+/** Ads come back with headings dressed in markdown; the ATS parser wants plain lines. */
+export function cleanAd(raw: string): string {
+  const lines = raw
+    .replace(/```[a-z]*/gi, '')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^\s*#{1,6}\s*/, '')
+        .replace(/\*\*(.+?)\*\*/g, '$1')
+        .replace(/^\s*(?:[-*•·–—]|\d+[.)])\s+/, '')
+        .replace(/[ \t]+$/, '')
+        .trim(),
+    )
+
+  // The opener can sit after a stripped fence, so look for the first real line.
+  const first = lines.findIndex((line) => line !== '')
+  if (first >= 0 && lines[first].length < 80 && AD_PREAMBLE.test(lines[first])) lines.splice(first, 1)
+
+  return lines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+export async function aiJobAd(
+  input: JobAdInput,
+  opts: { settings: AiSettings; fetchImpl?: AiFetch; signal?: AbortSignal; timeoutMs?: number },
+): Promise<string> {
+  if (!input.role.trim()) {
+    throw new AiError('error', 'Add the job title first — the ad is written for that role.')
+  }
+  const { system, user } = jobAdPrompt(input)
+  const raw = await chat({ ...opts, system, user, temperature: 0.55, maxTokens: 700 })
+  const text = cleanAd(raw)
+  if (text.split(/\s+/).filter(Boolean).length < 40) {
+    throw new AiError('error', 'That answer was too short to be a job ad. Try again, or add the level.')
+  }
+  return text
 }
 
 /* -------------------------------- parsing -------------------------------- */

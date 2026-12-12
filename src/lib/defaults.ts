@@ -400,7 +400,7 @@ export function sampleResume(): Resume {
       },
     ],
     theme: { ...DEFAULT_THEME },
-    target: { role: '', company: '', jobDescription: '' },
+    target: { role: '', level: '', company: '', jobDescription: '' },
   }
 }
 

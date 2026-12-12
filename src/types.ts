@@ -110,6 +110,8 @@ export interface Theme {
 
 export interface Target {
   role: string
+  /** Seniority as an ad would name it: Intern, Junior, Mid-level, Senior, Lead, Principal. */
+  level: string
   company: string
   jobDescription: string
 }

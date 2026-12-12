@@ -97,6 +97,9 @@ generated locally. The only optional network call is to a model you run yourself
 - **Job match**: paste a job ad and get weighted term coverage, matched/missing terms, and
   one-click "add to skills". Terms are extracted with frequency weighting, stopword
   removal, phrase (bigram) detection, stemming and `front end` ≡ `frontend` equivalence.
+- **No ad to hand?** Type the target title and level and (with a model running) write one,
+  so the fit score still has something to measure against — see
+  [Optional: a local model](#optional-a-local-model).
 - **Parse view**: a literal simulation of what an ATS extracts — detected name/email/phone/
   links, recognised vs unrecognised headings, and the roles it can read — plus the raw text
   for copying into an application form.
@@ -130,13 +133,27 @@ a model is answering (green dot = ready) and explains where the feature lives.
 
 ```
 ollama serve                 # or launch the Ollama app
-ollama pull qwen2.5:7b       # 4.7 GB; fits in a 6 GB GPU
+ollama pull qwen3.5:4b       # 3.3 GB; needs no CPU offload on a 6 GB GPU
 ```
 
 Open Rephrase on any role, type what you did, press **Rewrite with the local model**. The
-card underneath reports what it found — `qwen2.5:7b is ready on this machine` — or the exact
+card underneath reports what it found — `qwen3.5:4b is ready on this machine` — or the exact
 command that fixes it (`ollama pull …`, `ollama serve`). The gear holds the model name, the
 server address and an optional key.
+
+Any model on the same wire works; the field accepts any tag you have pulled. Qwen 3.5 is the
+default because it follows the format rules more closely than 2.5 at the same size
+(it writes plain headings, keeps "2+ years" for a junior ad, resumes the checkout page as
+`4.2 seconds to 1.1 seconds`), and at 3.3 GB it fits a 6 GB card whole. It is a reasoning
+model, so every request sets `reasoning_effort: "none"`: with thinking on it spent 15 s and
+its entire 700-token budget reasoning and returned an empty answer. Off, the same call
+answers in 0.7 s. If a server ignores that field, the error says so instead of showing blank.
+
+**Write the ad for me.** Job match takes a title and a level (Intern → Principal) and, with
+a model running, writes a plain-text ad for that role — one-line opener, *What you will do*,
+*What we are looking for*, the years the level implies. It is labelled as a target, not as
+your history: the fit score runs on it exactly as it would on a pasted ad, so you can see
+what the level asks for before you apply — and edit or replace it with the real ad.
 
 It speaks the OpenAI chat-completions shape to `POST /v1/chat/completions`, which Ollama
 serves on `127.0.0.1:11434`; a hosted endpoint that speaks the same shape works too. A key,
@@ -156,8 +173,11 @@ What keeps it honest:
 - The feature is opt-in in code too: `src/lib/ai.ts` is a client and nothing else, so the
   deterministic path is still what runs when the card is switched off.
 
-On a 6 GB laptop GPU the first request after a restart spends ~45 s loading 4.7 GB into
-VRAM (mostly on the GPU, 18% CPU offload); after that a set of three bullets took ~3 s.
+On a 6 GB laptop GPU (RTX 4050 Laptop, 6141 MiB) `qwen3.5:4b` loaded and answered in ~16 s
+cold; once resident a set of three bullets took 1.1–1.6 s and a full job ad 3.7–4.1 s. The
+older `qwen2.5:7b` needs 4.7 GB, spills 18% to the CPU and answered the same bullet prompt in
+1.9–6.3 s — slower and looser on format, which is why it is now the fallback rather than the
+default.
 
 ---
 
